@@ -6,7 +6,7 @@ const start=tangent(52)
 export const props=[
  {kind:'cone',x:lane(52)+10*Math.sin(start),s:52+10*Math.cos(start),a:start}
 ]
-for(const [i,s] of [33,47,58,65,79,88,103,119,134,150,157,168,186,200,215].entries()){
+for(const [i,s] of [33,47,55,65,79,88,103,119,134,150,157,168,186,200,215].entries()){
  const side=i%2?1:-1
  props.push({kind:['cone','drum','sign'][i%3],s,x:lane(s)+side*6,a:tangent(s)})
 }
@@ -17,7 +17,12 @@ export const filmProps=[{...props[0],x:lane(props[0].s)+3.9},...props.slice(1)]
 
 // Reserve space along each pavement before placing scenery. The transverse
 // street signs and their mast arms need clear approaches on both sides.
+export const parkingOffset=10.05
+export const patrolBay={s:91.5,x:lane(91.5)+4.55,a:tangent(91.5)}
 export const crossings=[55,126,195]
+// At 8th Street the crosswalk is beyond the signal. Leave room in front
+// of the marked film bay for the coupe to come to a full stop.
+export const firstWalk=crossings[0]+3.5
 export const driveways=[40,72,110,143,176,207]
 export const pavements=[-1,1].map(side=>{
  const occupied=crossings.map(s=>({s,r:2.45,kind:'signal'}))
@@ -51,3 +56,17 @@ export const pavements=[-1,1].map(side=>{
  const benches=slots('bench',34+offset,33.9,6,1.9)
  return {side,parking,beds,palms,lamps,benches}
 })
+
+// A narrow sloping apron connects each inset parking slab to the footway.
+// Both the contact surface and the modelled paving use the same profile.
+export const bayWidth=1.19,bayLength=2.72,bayEdge=.17
+export function parkingDrop(x,s){
+ const dx=x-lane(s)
+ const across=bayWidth+bayEdge-Math.abs(Math.abs(dx)-parkingOffset)
+ if(across<=0)return 0
+ for(const station of pavements[dx<0?0:1].parking){
+  const along=bayLength+bayEdge-Math.abs(s-station)
+  if(along>0)return .055*Math.min(1,across/bayEdge,along/bayEdge)
+ }
+ return 0
+}

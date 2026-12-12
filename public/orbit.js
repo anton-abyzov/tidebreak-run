@@ -139,6 +139,15 @@ export function safeBoom(cam,focus,cars,lane,aim=focus){
  function blocked(t){
   const x=focus.x+dx*t,s=-focus.z-dz*t,y=focus.y+dy*t
   const lateral=Math.abs(x-lane(s))
+  // Overhang the water on a high orbit. A low sweep stays on the deck
+  // until the lens clears the rail, on either side of the launch ramp.
+  if(s>224.82){
+   const edge=Math.abs(Math.abs(x)-10.5)
+   if(y<surfaceHeight(x,s)+.14)return true
+   if(s>235.18||edge>1.46&&lateral>8.1)return y<1.64
+   if(edge<=1.46)return false
+   return s>225.69&&y<1.32
+  }
   if(lateral>outerRail-.13||y<surfaceHeight(x,s)+.14)return true
   if(lateral>8.12&&(s<25.14||s>224.86)&&y<1.56)return true
   return s<22||s>228||((s<24.29||s>225.71)&&y<1.3)||

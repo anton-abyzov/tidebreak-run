@@ -1,10 +1,14 @@
 import {lane} from './course.js'
-import {pavements,driveways,crossings} from './traffic.js'
+import {pavements,driveways,crossings,parkingOffset,parkingDrop} from './traffic.js'
 
 // All offsets are horizontal distances from lane(s), including on bends.
 // The server and the scene use the same six pairs of dropped crossings.
 export {driveways}
 export const innerCurb=8.25,outerRail=12.9,walkHeight=.401
+// Footprint of the two timber piers. Post clearance includes the runner's
+// radius. The short return rails at station 225 narrow the entrance early.
+export const dockMouth=224.64,dockEnd=234.92
+export const dockWalk=(x,s)=>s>=dockMouth&&s<=dockEnd&&Math.abs(Math.abs(x)-10.5)<=1.25
 const distance=s=>{
  let d=Infinity
  for(const at of driveways)d=Math.min(d,Math.abs(s-at))
@@ -13,11 +17,12 @@ const distance=s=>{
 export const drivewayOpen=s=>distance(s)<=4
 export const curbHeight=s=>walkHeight*Math.min(1,Math.max(0,(distance(s)-4)/1.5))
 export function surfaceHeight(x,s){
+ if(s>=226&&s<=235.5&&Math.abs(Math.abs(x)-10.5)<=1.800001)return walkHeight
  const d=Math.abs(x-lane(s))
  if(s<24||s>226||d<=innerCurb)return 0
  if(d>=11.75)return walkHeight
  const lip=curbHeight(s)
- return lip+(walkHeight-lip)*Math.max(0,(d-8.5)/3.25)
+ return lip+(walkHeight-lip)*Math.max(0,(d-8.5)/3.25)-parkingDrop(x,s)
 }
 
 // Clearance circles for hard furniture, sampled at several points for long
@@ -28,7 +33,7 @@ for(const {side,parking,palms,lamps,beds,benches} of pavements){
   const a=Math.atan(lane(s+.5)-lane(s-.5))
   fixtures.push({x:lane(s)+side*d+along*Math.sin(a),s:s+along*Math.cos(a),radius,kind})
  }
- for(const s of parking)for(const u of [-1.43,-.71,0,.71,1.43])add(s,10.85,1,'car',u)
+ for(const s of parking)for(const u of [-1.43,-.71,0,.71,1.43])add(s,parkingOffset,1,'car',u)
  for(const s of palms)add(s,10.3,.76,'palm')
  for(const s of lamps)add(s,9.35,.17,'lamp')
  for(const [i,s] of crossings.entries()){

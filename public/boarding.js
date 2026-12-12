@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {createRunner} from './runner.js'
-import {duration,NPC_SECONDS,doorAngle,handlePoint} from './transfer.js'
-import {setupPose} from './pose.js'
+import {duration,NPC_SECONDS,doorAngle,handlePoint,steeringAngle} from './transfer.js'
+import {setupPose,stepHeight} from './pose.js'
 
 const ease=T.MathUtils.smoothstep,lerp=T.MathUtils.lerp,halfTurn=Math.PI/2
 const pulse=(t,a,b,c,d)=>ease(t,a,b)*(1-ease(t,c,d))
@@ -105,6 +105,8 @@ function transferPhase(kind,t){
 export function setupBoarding({scene,people,car,low,npcModel}){
  const {npc,shadow}=makeOccupant(scene,npcModel,low)
  const point=new T.Vector3(),origin=new T.Vector3(),rotation=new T.Quaternion()
+ const shortfall=new T.Vector3()
+ const response=people.map(()=>({bank:0,brake:0,look:0}))
  const still={mode:1,energy:100,moving:false}
  let past=0,runId,departing=false
  function feet(person,t,left,right,side,heading,weight){
@@ -112,6 +114,10 @@ export function setupBoarding({scene,people,car,low,npcModel}){
   for(const sign of [1,-1]){
    const a=footprint(sign===1?left:right,t)
    point.set(side*a.x,a.y,a.z).applyQuaternion(rotation).add(origin)
+   // Outboard shoes load the actual pavement. Across the sill, blend back
+   // to the tilted footwell rather than extending the cabin's bank forever.
+   const outside=ease(a.x,.69,1.13)
+   if(outside>0)point.y=lerp(point.y,a.y+stepHeight(point.x,-point.z),outside)
    person.pose.plant(side*sign,point,heading+side*a.heading,weight,a.pitch)
   }
  }
@@ -119,7 +125,7 @@ export function setupBoarding({scene,people,car,low,npcModel}){
  // Keep both palms on that plane as lock and body roll change.
  function steering(person,side,steer,weight){
   if(weight<=0)return
-  const theta=steer*.64,dy=side*.156*Math.sin(theta)
+  const theta=steeringAngle(steer),dy=side*.156*Math.sin(theta)
   point.set(.40+side*.156*Math.cos(theta),.79+dy*Math.cos(.33),.23+dy*Math.sin(.33))
   person.pose.grip(side,point.applyQuaternion(rotation).add(origin),weight)
  }
@@ -192,15 +198,20 @@ export function setupBoarding({scene,people,car,low,npcModel}){
    })
   }
  }
- function board(person,p,index,r){
+ function board(person,p,index,r,dt){
   const {body,pose}=person,b=p.board
   const kind=b?.kind||'enter',clock=b?.t??1
   const take=kind==='take',side=b?-b.side:index===r.driver?1:-1
   const t=transferPhase(kind,clock)
-  if(t<=0)return
+  if(t<=0){
+   if(r.roam&&b?.kind==='exit')body.position.y=.014+stepHeight(body.position.x,-body.position.z)
+   return
+  }
   const a=doorAngle(kind,clock,side),opened=Math.abs(a)/1.16
   const handle=handlePoint(kind,clock,side)
-  const approach=ease(t,0,.125),release=ease(t,.29,take?.398:.461)
+  // A normal latch opens quickly. Continue shifting weight through its
+  // first swing instead of snapping the entire body to the first grip.
+  const approach=ease(t,0,take?.125:.189),release=ease(t,.29,take?.398:.461)
   const tuck=ease(t,take?.383:.425,.546),inside=ease(t,.536,.738)
   const grip=pulse(t,.001,.126,.291,.378)
   const interior=pulse(t,.688,.775,.951,.997)
@@ -219,22 +230,33 @@ export function setupBoarding({scene,people,car,low,npcModel}){
   z=lerp(lerp(z,-.379,tuck),seatZ,inside)+.124*stretch
   yaw=lerp(lerp(yaw,-.371,tuck),0,inside)
   const seat=ease(t,.527,.664)
-  const crouch=take?.852:.809
+  const crouch=take?.852:.868-.059*ease(t,.128,.218)
   const pelvis=lerp(lerp(crouch,.902,release)-.045*load-.084*duck,.485,seat)-.024*settle
   origin.copy(car.position)
   rotation.copy(car.quaternion)
   point.set(side*x,.014,z).applyQuaternion(rotation).add(origin)
+  if(r.roam&&b){
+   body.position.y=.014+stepHeight(body.position.x,-body.position.z)
+   const pavement=.014+stepHeight(point.x,-point.z)
+   point.y=lerp(pavement,point.y,ease(t,.443,.682))
+  }
   body.position.lerp(point,approach)
   body.rotation.set(0,turn(body.rotation.y,heading+side*yaw,approach),0)
-  if(t>.73)body.quaternion.slerp(car.quaternion,ease(t,.73,.87))
+  if(t>.55)body.quaternion.slerp(car.quaternion,ease(t,.55,.735))
   body.visible=true
   const steer=r.ride.steer||0
   const corner=T.MathUtils.clamp((r.ride.yaw||0)*(r.ride.v||0)/20,-1,1)*seat
   const braking=T.MathUtils.clamp(-(r.ride.accel||0)/24,-1,1)*seat
-  const lean=.412*pulse(t,0,.12,.29,.426)+.145*duck+.405*stretch+.086*braking
-  const bank=side*(.204*duck-.468*stretch)-.112*corner
-  const nod=.251*grip+.16*step+.12*stretch-.055*braking
-  const look=side*(.43*load+.185*duck+.47*interior)-.14*steer*seat
+  // The hands stay on the wheel while the chest takes up inertia and the
+  // gaze leads into a turn. Keep suspension noise out of the neck.
+  const motion=response[index]
+  motion.bank=T.MathUtils.damp(motion.bank,corner,7.8,dt)
+  motion.brake=T.MathUtils.damp(motion.brake,braking,10.4,dt)
+  motion.look=T.MathUtils.damp(motion.look,steer*seat,13,dt)
+  const lean=.412*pulse(t,0,.12,.29,.426)+.145*duck+.405*stretch+.086*motion.brake
+  const bank=side*(.204*duck-.468*stretch)-.112*motion.bank
+  const nod=.251*grip+.16*step+.12*stretch-.055*motion.brake
+  const look=side*(.43*load+.185*duck+.47*interior)-.14*motion.look
   pose.action({seat,duck,reach:.26*grip,step,driver:side>0,side,weight:approach,
    steer,twist:side*(-.11*grip+.27*step-.138*stretch),
    rock:side*(.094*duck-.044*settle),pelvis,lean,bank,nod,look})
@@ -243,12 +265,15 @@ export function setupBoarding({scene,people,car,low,npcModel}){
    steering(person,1,steer,ease(t,.958,1))
   }
   if(b){
-   feet(person,t,take?playerLeft:ordinaryLeft,take?playerRight:ordinaryRight,
-    side,heading,ease(t,0,.046)*(1-ease(t,.724,.797)))
    if(grip>0){
     point.copy(handle).applyQuaternion(rotation).add(origin)
-    pose.grip(take?side:-side,point,grip)
+    // On a bank the latch can fall outside the arm's reach. Shift the
+    // weight toward it before planting the boots, without stretching bones.
+    pose.grip(take?side:-side,point,grip,shortfall)
+    body.position.add(shortfall.clampLength(0,.265))
    }
+   feet(person,t,take?playerLeft:ordinaryLeft,take?playerRight:ordinaryRight,
+    side,heading,ease(t,0,.094)*(1-ease(t,.724,.797)))
    if(interior>0){
     // The inner pull is a separate part on the hinge, in front of the
     // seat. Use its actual pivot instead of reaching through the window.
@@ -266,7 +291,7 @@ export function setupBoarding({scene,people,car,low,npcModel}){
    const person=people[i]
    if(!p||!person)continue
    if(r.roam&&p.ai){person.body.visible=false;continue}
-   if(p.board||p.seat)board(person,p,i,r)
+   if(p.board||p.seat)board(person,p,i,r,dt)
    else if(p.jump>0)person.pose.jump(p.jump)
   }
  }

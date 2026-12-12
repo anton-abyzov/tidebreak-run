@@ -20,12 +20,17 @@ export class TideMatch {
   const store=ctx.storage
   ctx.blockConcurrencyWhile(async()=>{
    const shared=this.shared=ctx.id.name==='arcade'
-   const rooms=this.rooms=new Map(),wallets=new Map()
+   const dirty=new Set()
+   class Accounts extends Map {
+    set(k,v){dirty.add(k);return super.set(k,v)}
+   }
+   const rooms=this.rooms=new Map(),wallets=new Accounts()
    const prior=new Map()
    if(shared){
     for(const [key,value] of await store.list({prefix:'w:'})){
-     wallets.set(key.slice(2),value);prior.set(key,JSON.stringify(value))
+     if(value.bank||value.owned?.length>1)wallets.set(key.slice(2),value)
     }
+    dirty.clear()
     for(const [key,r] of await store.list({prefix:'r:'})){
      if(Date.now()-r.updated<lifetime)rooms.set(r.code,r)
      else await store.delete(key)
@@ -38,21 +43,23 @@ export class TideMatch {
    const save=this.save=()=>{
     if(!shared){
      const room=rooms.get(ctx.id.name)
-     if(room)store.put('match',room)
+     if(room)return store.put('match',room)
      return
     }
-    for(const key of persisted)if(!rooms.has(key)){store.delete('r:'+key);persisted.delete(key)}
+    const pending=[]
+    for(const key of persisted)if(!rooms.has(key)){
+     pending.push(store.delete('r:'+key));persisted.delete(key);prior.delete('r:'+key)
+    }
     const updates=[]
     for(const [key,room] of rooms){
      persisted.add(key)
      const id='r:'+key,s=JSON.stringify(room)
      if(s!==prior.get(id)){updates.push([id,room]);prior.set(id,s)}
     }
-    for(const [key,wallet] of wallets){
-     const id='w:'+key,s=JSON.stringify(wallet)
-     if(s!==prior.get(id)){updates.push([id,wallet]);prior.set(id,s)}
-    }
-    for(let i=0;i<updates.length;i+=64)store.put(Object.fromEntries(updates.slice(i,i+64)))
+    for(const key of dirty)updates.push(['w:'+key,wallets.get(key)])
+    dirty.clear()
+    for(let i=0;i<updates.length;i+=64)pending.push(store.put(Object.fromEntries(updates.slice(i,i+64))))
+    return Promise.all(pending)
    }
    this.game=engine(rooms,save,shared?undefined:ctx.id.name,wallets,()=> 'G'+crypto.randomUUID().slice(0,5).toUpperCase())
   })
@@ -61,7 +68,7 @@ export class TideMatch {
   if(!this.clients.size){
    if(!this.shared){this.rooms.clear();await this.ctx.storage.delete('match');return}
    for(const [key,r] of this.rooms)if(Date.now()-r.updated>=lifetime)this.rooms.delete(key)
-   this.save()
+   await this.save()
    if(this.rooms.size)await this.ctx.storage.setAlarm(Date.now()+lifetime)
   }
  }

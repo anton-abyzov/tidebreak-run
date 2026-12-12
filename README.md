@@ -38,6 +38,8 @@ The Node server reads `public/` and the installed Three.js modules directly. The
 
 Approach the red coupe, get in and stop with everyone aboard. Start **Last Light**, hold gas through both arches and brake in the gold zone at Pier Cinema. Steering overrides the film route assist. Keep the panels intact for up to 1,200 CR each. Drive freely without a timer by skipping the job.
 
+Drive through lowered gaps to reach the paved shoulders. The side bays leave a walking lane. Park before the marina gate, step out and walk along either timber pier. The movie cruiser runs a circuit and checks significant impacts. During Last Light it signals at the first arch and returns to patrol when the take ends.
+
 Credits start at zero and come only from playing. Park to see the repair quote. The garage also offers cosmetic wristband finishes and an optional instant charge. Recharging, replaying and driving stay free. Each host keeps its own balances. Clearing site data loses access to your saved wallet. A second simultaneous session using that wallet plays as a guest with a room-only balance.
 
 ## Play together
@@ -65,6 +67,9 @@ node verify-room.mjs http://127.0.0.1:4387
 node wallet-play.mjs http://127.0.0.1:4387
 node garage-check.mjs
 node crossing-check.mjs
+node patrol-check.mjs
+node spray-check.mjs
+node churn-check.mjs
 ```
 
 The socket tests create local test rooms and exercise real-time simulation. The other checks use deterministic simulation steps. [MIT](LICENSE) covers original code. [Separate permissions](ASSETS.md) apply to art and fonts.

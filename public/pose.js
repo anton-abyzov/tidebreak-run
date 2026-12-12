@@ -1,6 +1,15 @@
 import * as T from 'three'
+import {surfaceHeight,innerCurb} from './curbs.js'
+import {lane} from './course.js'
 
 const smooth=T.MathUtils.smoothstep
+// The body follows the same short step-up as the chase camera. Ankle
+// targets follow the actual paving instead of hovering over the gutter.
+export function stepHeight(x,s){
+ const dx=x-lane(s),edge=Math.abs(dx)-innerCurb
+ if(edge>=0||edge<-.38)return surfaceHeight(x,s)
+ return surfaceHeight(lane(s)+Math.sign(dx)*(innerCurb+.01),s)*smooth(edge,-.38,0)
+}
 const V=T.Vector3,Q=T.Quaternion
 const right=new V(1,0,0),up=new V(0,1,0)
 
@@ -114,12 +123,13 @@ export function setupPose(body,index){
   fix.setFromUnitVectors(from.subVectors(end,joint).normalize(),toward.subVectors(goal,joint).normalize())
   correct(lower,fix,weight)
  }
- update.grip=(side,anchor,weight)=>{
+ update.grip=(side,anchor,weight,shortfall)=>{
   if(weight<=0)return
   const i=side>0?0:1,{arm,elbow,hand}=legs[i]
   gloves[i]=T.MathUtils.lerp(gloves[i],.92,weight)
   pole.set(side*.78,-.62,-.56).applyQuaternion(base)
   solve(arm,elbow,hand,anchor,.11,weight)
+  if(shortfall)shortfall.subVectors(anchor,goal).multiplyScalar(weight)
   hand.getWorldQuaternion(handQ)
   from.copy(up).applyQuaternion(handQ)
   toward.subVectors(goal,hand.getWorldPosition(end)).normalize()
@@ -134,6 +144,40 @@ export function setupPose(body,index){
   fix.setFromAxisAngle(up,heading).multiply(handQ.setFromAxisAngle(right,pitch))
   fix.multiply(boot[i]).multiply(current.invert())
   correct(foot,fix,weight)
+ }
+ const plants=legs.map(()=>({target:new V(),lock:new V(),held:false,yaw:0}))
+ function locomotion(gait,stage,heading,jump){
+  const weight=gait.weight*(1-smooth(jump,0,.09)*(1-smooth(jump,.87,1)))
+  if(weight<.001){for(const foot of plants)foot.held=false;return}
+  const {phase,stride,speed}=gait
+  const fast=smooth(speed,1,5.8)
+  const stance=Math.min(.56,.606/Math.max(.1,stride))
+  const outside=stage==='roam'||stage==='drive'
+  const level=outside?stepHeight(body.position.x,-body.position.z):0
+  // A short compression over the loaded leg, followed by a modest flight
+  // phase. The soles remain stationary until the ankle starts to roll.
+  const beat=.5+.5*Math.cos((phase-.205)*Math.PI*4)
+  const pelvis=.976+(.017+.046*fast)*(1-beat)-.033*fast*beat
+  lift((pelvis-hips.getWorldPosition(root).y)*weight)
+  for(let i=0;i<2;i++){
+   const foot=plants[i],side=i?-1:1
+   const f=(phase-.205-i*.5+stance*.5+1)%1
+   const swing=Math.max(0,(f-stance)/(1-stance))
+   const arc=Math.sin(Math.PI*swing)
+   const span=stride*stance
+   const z=f<stance?span*.5-stride*f:span*(swing*swing*(3-2*swing)-.5)-.15*fast*Math.sin(2*Math.PI*swing)
+   const rise=arc*arc*(.095+.28*fast)*(1.22-.76*swing)
+   const pitch=arc*arc*(.39+fast*.76)*(1.31-1.7*swing)
+   const point=foot.target.set(side*(.129-.037*fast),0,z).applyQuaternion(base).add(body.position)
+   if(!foot.held&&f<stance){
+    foot.lock.copy(point);foot.yaw=heading
+   }
+   foot.held=f<stance
+   if(foot.held&&point.distanceToSquared(foot.lock)<.16)point.copy(foot.lock)
+   const floor=outside?surfaceHeight(point.x,-point.z)-level:0
+   point.y=.19+rise+floor
+   update.plant(side,point,foot.held?foot.yaw:heading,weight,pitch)
+  }
  }
  const tilt=new Q()
  let lastFire=0,flash=0,reach=0,hold=0,pace=0,turnRate=0,momentum=0,priorYaw
@@ -156,8 +200,9 @@ export function setupPose(body,index){
   previousStage=stage
   const turn=Math.atan2(Math.sin(yaw-priorYaw),Math.cos(yaw-priorYaw))
   priorYaw=yaw
-  const running=p.moving&&!p.seat&&!p.down&&!p.board
-  pace=T.MathUtils.damp(pace,running?1:0,running?12:9,dt)
+  const gait=index>=0?body.userData.gait:null
+  const running=p.moving&&!p.seat&&!p.down&&!p.board?.t
+  pace=T.MathUtils.damp(pace,gait?Math.min(1,gait.speed/5.8):running?1:0,running?12:9,dt)
   momentum=T.MathUtils.damp(momentum,pace,5.8,dt)
   const surge=pace-momentum
   gloves[0]=.08+.29*pace+.04*breath
@@ -207,6 +252,8 @@ export function setupPose(body,index){
     }
    }
   }
+  if(gait&&!p.seat&&!p.down&&!p.board?.t)locomotion(gait,stage,yaw,p.jump||0)
+  else for(const foot of plants)foot.held=false
   display?.(dt,p,elapsed,flash)
   flash=Math.max(0,flash-dt*4.7)
   hold=Math.max(0,hold-dt)
@@ -298,9 +345,11 @@ export function setupPose(body,index){
    aim(elbow,hand,-s*(.12+.23*pull+.35*lap+.23*grip),-1+.99*pull+(1.24+pitch+steer*s*.47)*grip+.78*lap-.04*recover+balance*(1.21-s*.41),
     .21+pull+.8*seat-.13*recover-.28*s*gait,weight)
   }
-  const floor=.014-grounded()
-  const settled=.485-hips.getWorldPosition(root).y
-  lift((pelvis===undefined?T.MathUtils.lerp(floor,settled,seat):pelvis-hips.getWorldPosition(root).y)*weight)
+  // Solve in the actor's frame. Subtracting a world-space seat height
+  // would bury the pelvis on a raised pavement or when banking.
+  const height=hips.getWorldPosition(root).sub(body.position).applyQuaternion(inverse).y+.014
+  const correction=pelvis===undefined?T.MathUtils.lerp(body.position.y-grounded(),.485-height,seat):pelvis-height
+  lift(correction*weight)
  }
  return update
 }

@@ -1,7 +1,8 @@
+import {advancePatrol,parkedUnit,intersectsPatrol,patrolBlocksWalker} from './public/patrol.js'
 import {catalog,priceFor,unavailable,receipt,totalDamage} from './public/garage.js'
 import {duration,NPC_SECONDS} from './public/transfer.js'
 import {newTake,ready,advanceTake} from './public/relay.js'
-import {drivewayOpen,innerCurb,outerRail,fixtures} from './public/curbs.js'
+import {drivewayOpen,innerCurb,outerRail,fixtures,dockWalk,dockMouth,dockEnd} from './public/curbs.js'
 import {tyreGrip,chassis,guideTurn,puddleDepth,wheelOffsets} from './public/road-feel.js'
 import {props,filmProps} from './public/traffic.js'
 import {lane,gates} from './public/course.js'
@@ -221,7 +222,8 @@ function park(c,s,direction){
  Object.assign(c,initialRide(c),{s,x:lane(s),a:Math.atan(slope)+(direction<0?Math.PI:0)})
 }
 function onRoad(x,s){
- return s>=25&&s<=225&&Math.abs(x-lane(s))<=outerRail-.36&&
+ if(s>=dockMouth)return dockWalk(x,s)||(s<=225&&Math.abs(x)<=7.87)
+ return s>=25&&Math.abs(x-lane(s))<=outerRail-.36&&
   !fixtures.some(f=>Math.abs(s-f.s)<f.radius+.36&&Math.hypot(x-f.x,s-f.s)<f.radius+.36)
 }
 function clearOfCar(x,s,c){
@@ -231,7 +233,9 @@ function clearOfCar(x,s,c){
 function walkRoad(p,k,c){
  const [dx,ds]=direction(k)
  const speed=6*dt/Math.max(1,Math.hypot(dx,ds))
- const x=p.x,s=p.s,ns=Math.max(25,Math.min(225,s+ds*speed))
+ const x=p.x,s=p.s
+ const end=Math.abs(x)<=7.87?225:dockEnd
+ const ns=Math.max(25,Math.min(end,s+ds*speed))
  const nx=lane(ns)+clamp(x+dx*speed-lane(ns),outerRail-.36)
  if(onRoad(nx,ns)&&clearOfCar(nx,ns,c)){p.x=nx;p.s=ns}
  else{
@@ -308,10 +312,22 @@ function roamHints(r){
  const releasing=r.players.some(p=>p?.board?.kind==='exit')
  const busy=r.players.some(p=>p?.board)
  for(const p of r.players)if(p){
-  p.canEnter=!p.ai&&!p.seat&&!p.board&&!p.jump&&stopped&&!releasing&&Math.hypot(p.x-c.x,p.s-c.s)<=3.5
+  p.canEnter=!p.ai&&!p.seat&&!p.board&&!p.jump&&stopped&&!releasing&&!dockWalk(p.x,p.s)&&Math.hypot(p.x-c.x,p.s-c.s)<=3.5
   p.canExit=!p.ai&&p.seat&&stopped&&!busy
  }
  r.canEnter=r.players[0]?.canEnter??false;r.canExit=r.players[0]?.canExit??false
+}
+// Recovery and restaging are discontinuous moves. Keep the cruiser in place
+// and use the nearest free section of road behind the requested position.
+function stageCoupe(r,s,direction){
+ const c=r.ride
+ park(c,s,direction)
+ if(!intersectsPatrol(r.patrol,c))return
+ for(const back of [2,4,6,8,10,-2,-4,-6,-8,-10]){
+  if(s-back<27||s-back>223||back<0&&r.job?.status==='rolling')continue
+  park(c,s-back,direction)
+  if(!intersectsPatrol(r.patrol,c))return
+ }
 }
 function stepRoam(r,inputs,actions,save){
  const c=r.ride,ps=r.players,occupant=r.occupant
@@ -324,14 +340,14 @@ function stepRoam(r,inputs,actions,save){
  const driving=r.driver!==null&&ps[r.driver].seat
  if(driving&&r.job?.status!=='rolling'&&pressed(r.driver)?.has('2')&&
     !ps.some((p,i)=>pressed(i)?.has('e'))&&ready(r)){
-  Object.assign(c,initialRide());park(c,52,1)
+  Object.assign(c,initialRide());stageCoupe(r,52,1)
   newTake(r)
   for(const p of ps)if(p.seat)Object.assign(p,{x:c.x,s:c.s,a:c.a})
   save()
  }
  // Straighten is a recovery control. It must not act as an instant brake at the finish.
  const recover=r.job?.status!=='rolling'||Math.hypot(c.vx,c.vs)<2||Math.cos(c.a)<0&&c.s<200
- if(driving&&recover&&!ps.some(p=>p.board)&&pressed(r.driver)?.has('r'))park(c,c.s,r.job?.status==='rolling'?1:c.s>125?-1:1)
+ if(driving&&recover&&!ps.some(p=>p.board)&&pressed(r.driver)?.has('r'))stageCoupe(r,c.s,r.job?.status==='rolling'?1:c.s>125?-1:1)
  roamHints(r)
  // Resolve exits first. A departing driver also lets the passenger out.
  if(driving&&ps[r.driver].canExit&&pressed(r.driver)?.has('e')){
@@ -357,7 +373,13 @@ function stepRoam(r,inputs,actions,save){
   const k=assisted?{vector:[guideTurn(c),0],includes:key=>raw.includes(key)}:raw
   if(!k.includes('s'))c.braking=false
   else if(c.v>.1)c.braking=true
+  const prior={x:c.x,s:c.s,a:c.a}
   moveRide(c,false,k,false,null,true)
+  if(intersectsPatrol(r.patrol,c)){
+   // Yield without transferring impulses, inventing damage or moving the
+   // other car. A reverse input is free to move away on the very next tick.
+   Object.assign(c,prior,{v:0,vx:0,vs:0,yaw:0,slip:0,accel:0,braking:false})
+  }
   if(assisted&&c.s>178&&c.v>0){
    const cruise=Math.sqrt(81+12*Math.max(0,205-c.s))
    const target=Math.min(c.v,Math.max(previousSpeed-7*dt,cruise))
@@ -386,12 +408,16 @@ function stepRoam(r,inputs,actions,save){
     const side=(p.x-c.x)*Math.cos(c.a)-(p.s-c.s)*Math.sin(c.a)<0?-1:1
     Object.assign(p,doorway(c,side));clearExit(r,p,side)
    }
+   const x=p.x,s=p.s
    walkRoad(p,keys(i),c)
+   if(patrolBlocksWalker(r.patrol,p))Object.assign(p,{x,s,moving:false})
   }
   pressed(i)?.clear()
  }
  r.stage=r.driver!==null&&ps[r.driver].seat?'drive':'roam'
- if(advanceTake(r,dt))save()
+ const finished=advanceTake(r,dt)
+ advancePatrol(r,dt)
+ if(finished)save()
  roamHints(r)
 }
 
@@ -468,18 +494,37 @@ const live=new Map(),inputs=new Map(),actions=new Map()
 // A room seat can be resumed independently of a portable wallet. Only one
 // live seat may write a wallet. Guests retain room-local credits on reconnect.
 const activeWallets=new Map()
+// Retain reserved co-op seats. Disconnected solo tabs can reconnect briefly.
+// Under pressure reclaim the oldest vacant solo room before refusing a guest.
+function idleLimit(r){return r.solo?120000:3600000}
+function makeSpace(){
+ let oldest=null
+ for(const [id,room] of rooms){
+  if(room.keys.some(key=>live.has(key)))continue
+  if(Date.now()-room.updated>idleLimit(room))rooms.delete(id)
+  else if(room.solo&&(!oldest||room.updated<oldest.updated))oldest=room
+ }
+ if(rooms.size>=200&&oldest)rooms.delete(oldest.code)
+}
 function syncWallet(r,i){
  const p=r.players[i],key=r.walletKeys?.[i]
- if(key)wallets.set(key,{bank:p.bank,gear:p.gear,owned:[...p.owned]})
+ // A new visitor owns nothing. Save only after the first award.
+ if(key&&(p.bank||p.owned.length>1||wallets.has(key)))wallets.set(key,{bank:p.bank,gear:p.gear,owned:[...p.owned]})
 }
-function bindWallet(r,i,requested,fresh){
+function bindWallet(r,i,requested,fresh,leaving){
  const p=r.players[i]
  p.gear??='stock';p.owned??=['stock']
  r.walletKeys??=[null,null]
  let key=r.walletKeys[i]
  if(!key&&typeof requested==='string'&&!p.temporary){
   // Never turn a caller-supplied unknown ID into a new wallet.
-  key=fresh&&wallets.has(requested)?requested:hex(24)
+  key=fresh&&(wallets.has(requested)||activeWallets.has(requested))?requested:hex(24)
+  // A new page may connect before the browser delivers the old close event.
+  // Require both this browser's wallet and the departing tab's private seat.
+  if(leaving&&activeWallets.get(key)===leaving&&!r.walletKeys.includes(key)){
+   const prior=live.get(leaving)
+   prior?.detach();prior?.close(4001)
+  }
   if(activeWallets.has(key)||r.walletKeys.includes(key)){
    p.temporary=true
    return
@@ -523,6 +568,7 @@ function start(r){
  for(const [i,p] of r.players.entries())if(p)Object.assign(p,{result:null,x:i?2:-2,s:r.roam?0:-14,a:0,hp:100,energy:100,mode:1,cd:0,charge:0,down:0,hits:0,fire:0,target:0,ready:false,seat:false,moving:false,pad:false,boost:0,nextHit:2.5,jump:0,board:null,canEnter:false,canExit:false})
  if(r.roam){
   park(r.ride,52,1)
+  r.patrol=parkedUnit(0)
   for(const b of r.bots)b.hp=0
   const {x,s,a}=r.ride
   r.occupant={state:'seated',t:0,x,s,a}
@@ -660,6 +706,7 @@ function connect(ws){
   if(!token){
    const reject=error=>{send(ws,{error});ws.close()}
    if(m.create===true){
+    makeSpace()
     if(rooms.size>=200)return reject('Room limit reached')
     let code=assigned
     if(code&&rooms.has(code))return reject('Room busy. Create another room.')
@@ -680,10 +727,11 @@ function connect(ws){
    }
    token=r.keys[i];const old=live.get(token);live.set(token,ws);old?.close(4001)
    inputs.delete(token);actions.delete(token);r.players[i].online=true
-   const wallet=bindWallet(r,i,m.wallet,fresh)
+   const wallet=bindWallet(r,i,m.wallet,fresh,m.leaving)
    send(ws,{token,i,code:r.code,wallet,temporary:!!r.players[i].temporary});save();return
   }
   if(live.get(token)!==ws)return
+  if(m.leave===true){ws.detach();ws.close();return}
   // Tagged packets cannot bleed into the next run. Keep legacy controls working.
   if(m.run!==undefined&&m.run!==r.run)return
   if(m.garage!==undefined){
@@ -723,6 +771,7 @@ for(const r of rooms.values()){
  }
  if(r.roam){
   const {x,s,a}=r.ride
+  r.patrol??=parkedUnit(r.t)
   r.occupant??={state:'gone',t:1,x,s,a}
   roamHints(r)
  }
@@ -733,7 +782,7 @@ function advance(){
  while(acc>=dt){
   tick++;acc-=dt
   for(const [code,r] of rooms){
-   if(!r.keys.some(k=>live.has(k))){if(Date.now()-r.updated>3600000)rooms.delete(code);continue}
+   if(!r.keys.some(k=>live.has(k))){if(Date.now()-r.updated>idleLimit(r))rooms.delete(code);continue}
    r.updated=Date.now()
    for(const k of r.keys)if(Date.now()-live.get(k)?.at>550)inputs.delete(k)
    step(r)

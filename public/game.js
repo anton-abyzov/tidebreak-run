@@ -79,7 +79,13 @@ $('shareResult').onclick=()=>{
   :'We ran out of time in Tidebreak Run. Try the two-player challenge.'
  share('shareResult',homeUrl,message,true)
 }
+function releaseSeat(){
+ if(!code||!sessionStorage['seat'+code]||ws?.readyState!==1)return
+ sessionStorage.tideLeaving=sessionStorage['seat'+code]
+ send({leave:true})
+}
 function leaveRoom(next){
+ releaseSeat()
  ended=true;resetControls();audio?.stop()
  if(ws){ws.onclose=ws.onmessage=null;ws.close()}
  if(code){sessionStorage.removeItem('seat'+code);sessionStorage.removeItem('seatIndex'+code)}
@@ -160,7 +166,7 @@ document.addEventListener('visibilitychange',()=>{
  audio?.enable(!document.hidden&&!muted)
  if(document.hidden)resetControls()
 })
-window.addEventListener('pagehide',()=>audio?.enable(false))
+window.addEventListener('pagehide',()=>{audio?.enable(false);releaseSeat()})
 window.addEventListener('pageshow',()=>audio?.enable(!document.hidden&&!muted))
 for(const b of document.querySelectorAll('#actions button')){
  b.onpointerdown=e=>{
@@ -244,7 +250,7 @@ async function connect(create,solo=false,roam=false){
  set('error','Connecting…')
  ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws?room='+(create?'new':encodeURIComponent(code)))
  const shared=create||code.startsWith('G')||!location.hostname.endsWith('.workers.dev')
- ws.onopen=()=>send({create,solo,roam,wallet:shared?(localStorage.tideWallet||''):undefined,name:localStorage.callsign,code,token:sessionStorage['seat'+code]})
+ ws.onopen=()=>send({create,solo,roam,leaving:sessionStorage.tideLeaving,wallet:shared?(localStorage.tideWallet||''):undefined,name:localStorage.callsign,code,token:sessionStorage['seat'+code]})
  ws.onmessage=e=>{
   const m=JSON.parse(e.data)
   if(m.garage){pit.reply(m.garage);return}
@@ -256,6 +262,7 @@ async function connect(create,solo=false,roam=false){
    return
   }
   if(m.token){
+   sessionStorage.removeItem("tideLeaving")
    me=m.i;code=m.code;world.setSeat(me);sessionStorage['seatIndex'+code]=String(me);sessionStorage['seat'+code]=m.token;history.replaceState(null,'',(solo||state?.solo)?'/':'/#'+code)
    set('error','');set('invite',code);$('play').hidden=true;$('lobby').hidden=solo||!!state?.solo
 
@@ -392,7 +399,10 @@ function render(){
    canEnter?action:reach>4?'Red coupe  ·  '+reach+' m':'Approach the door')
   const driving=pilot?(pad?'R2 gas · L2 brake · □ straighten':'W gas · S brake · R straighten'):'Your partner is driving'
   const walking=pad?'Left stick run · Right look · ↓ map · Options help':'WASD run · Drag look · M map · H modes'
-  set('hint',ride?driving:walking)
+  const marina=(ride?r.ride:p).s>204
+  set('hint',marina&&r.job?.status!=='rolling'?
+   ride?'Marina · Park here and walk onto the docks':p.s>225?'Pier walk · Return along the decking':'Follow either sidewalk to the pier':
+   ride?driving:walking)
   const damage=Object.entries(r.ride.damage||{}).sort((a,b)=>b[1]-a[1])[0]
   const dent=damage?.[1]>.02?({fl:'Front left',fr:'Front right',rl:'Rear left',rr:'Rear right'})[damage[0]]+'  ·  '+Math.round(damage[1]*100)+'% damage':''
   set('gear',board?'Door in motion':ride&&!canExit?dent||'Stop to exit':canEnter||canExit?use+'   /   '+action:'Find the red coupe')

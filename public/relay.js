@@ -32,8 +32,8 @@ export function advanceTake(r,dt){
   j.index++;j.notice=r.t
   if(j.index===1)j.patrol={...point(c.s-17),v:Math.max(5,c.v*.68),light:r.t}
  }
- // Cinematic escort. Stay on the centreline through bends and ease to a
- // staging gap behind the hero. The cruiser never imparts collision forces.
+ // Preserve the escort target for existing clients. The shared street unit
+ // follows its own continuous route through restaging, cuts and retries.
  const unit=j.patrol
  if(unit){
   const gap=c.s-unit.s

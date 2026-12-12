@@ -28,11 +28,11 @@ Model a courier, a second outfit and an original coupe at consistent scale. Use 
 
 ## 04   /   Streets and water
 
-Replace the blockout with instanced hotels, shop windows, curved masonry and a skyline with gaps. Tile brick and concrete every two metres using diffuse, normal, occlusion, roughness and height. Keep detail at grazing angles. Use shared driveway profiles, rails and dropped curbs for wheels, feet and collision. Sample the same water depth in the road shader and at each tire. Throw spray and expanding rings only where a moving wheel touches water. Animate fronds, clouds, ripples, foam and reflected sky. Batch street props and parked cars. Add measured surface grip, suspension, debris reactions and localized dents. Check both road ends at driving speed, in reverse and from the sidewalk.
+Replace the blockout with instanced hotels, shop windows, curved masonry and a skyline with gaps. Tile brick and concrete every two metres using diffuse, normal, occlusion, roughness and height. Keep detail at grazing angles. Use shared driveway profiles, rails and dropped curbs for wheels, feet and collision. Sample the same water depth in the road shader and at each tire. Throw spray and expanding rings only where a moving wheel touches water. Animate fronds, clouds, ripples, foam and reflected sky. Add two walkable finger piers beyond the gate, capped piles and fenders. Recess parking stalls and leave a pedestrian bypass. Batch street props and parked cars. Retiming strides from measured displacement and anchoring hands to handles should keep contact on sloped boarding surfaces. Add measured surface grip, suspension, debris reactions and localized dents. Check both road ends at driving speed, in reverse and from the sidewalk.
 
 ## 05   /   Last Light
 
-Mara needs a final reel at Pier Cinema. Stage the stopped crew at s=52 when the driver opts in. Put Ocean Court at 88 m and Coral Arcade at 147 m. Start a non-contact studio patrol at the first arch. Mark the finish at 209 m. The player can steer manually or follow the lane by holding gas. Allow 45 seconds. Resolve only after stopping in the marked zone. Clear the escort on every exit, timeout and delivery. Give the crew an explicit replay action.
+Mara needs a final reel at Pier Cinema. Stage the stopped crew at s=52 when the driver opts in. Put Ocean Court at 88 m and Coral Arcade at 147 m. Give a studio patrol a marked bay, a lights-off circuit and a temporary response to significant impacts. Cue the escort at the first arch. Yield to pedestrians, avoid collisions and return to the bay without targeting idle players. Mark the finish at 209 m. The player can steer manually or follow the lane by holding gas. Allow 45 seconds. Resolve only after stopping in the marked zone. Clear the escort on every exit, timeout and delivery. Give the crew an explicit replay action.
 
 ## 06   /   The optional heist
 
@@ -40,7 +40,7 @@ Add two scripted routes. The west gallery takes one uninterrupted hold, the east
 
 ## 07   /   Credit ledger
 
-Start at zero. Calculate every award and purchase on the host. Itemize Last Light as 400 CR plus an 800 CR condition bonus minus panel deductions, never less than 400 on success. Give each heist finisher 12,000 CR for the vault plus 4,000 for the gates. Show grade, balance and a damage-based repair quote. Offer two cosmetic band finishes and instant charge. Keep retry and recharge free. Test two seats, reconnect, insufficient credit, repeated orders, stale run IDs and a server restart.
+Start at zero. Keep vacant solo rooms short-lived. Hand off the wallet on same-tab navigation and avoid storing untouched zero balances. Calculate every award and purchase on the host. Itemize Last Light as 400 CR plus an 800 CR condition bonus minus panel deductions, never less than 400 on success. Give each heist finisher 12,000 CR for the vault plus 4,000 for the gates. Show grade, balance and a damage-based repair quote. Offer two cosmetic band finishes and instant charge. Keep retry and recharge free. Test two seats, reconnect, insufficient credit, repeated orders, stale run IDs and a server restart.
 
 ## 08   /   Make it portable
 

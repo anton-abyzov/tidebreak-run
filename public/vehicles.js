@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {filmProps} from './traffic.js'
-import {doorAngle} from './transfer.js'
+import {doorAngle,steeringAngle} from './transfer.js'
 
 const smooth=T.MathUtils.smoothstep
 const hinge=.878,front=.68,rear=-.73
@@ -173,9 +173,12 @@ function cabin(car,material){
  b.box(graphite,0,.43,-.03,.205,.34,.98)
  b.box(0x0d1215,0,.77,.338,.22,.116,.014)
  b.box(0x71cfc2,0,.78,.328,.176,.015,.009)
- b.ring(0x191718,.4,.79,.23,.156,.019,.33)
- b.box(graphite,.4,.766,.243,.289,.042,.031,.33)
- b.box(alloy,.4,.769,.222,.056,.036,.015,.33)
+ const rim=assembly()
+ rim.ring(0x191718,0,0,0,.156,.019,0)
+ rim.box(graphite,0,0,0,.29,.042,.031)
+ rim.box(alloy,0,-.003,-.017,.056,.036,.015)
+ rim.box(graphite,0,-.076,0,.03,.139,.022)
+ rim.box(copper,0,.156,0,.012,.039,.04)
  for(const sign of [-1,1]){
   const x=.399*sign
   b.box(seat,x,.35,-.193,.503,.124,.53,.05)
@@ -192,7 +195,10 @@ function cabin(car,material){
  }
  const mesh=new T.Mesh(b.build(),material)
  mesh.name='Coupe cabin';car.add(mesh)
- return mesh
+ const wheel=new T.Mesh(rim.build(),material)
+ wheel.name='Steering wheel';wheel.position.set(.4,.79,.23)
+ wheel.rotation.x=.33;mesh.add(wheel)
+ return {mesh,wheel}
 }
 // The origin is also the rig's grip target. All dimensions below are relative
 // to the centre of the handle, not the door or the rotating hinge.
@@ -369,7 +375,10 @@ export function setupVehicles({scene,car,low=false,props=[]}){
    panel.visible=Math.abs(pivot.rotation.y)>.001
    open||=panel.visible
   }
-  if(interior)interior.visible=open
+  if(interior){
+   interior.mesh.visible=open
+   interior.wheel.rotation.z=steeringAngle(r.ride?.steer||0)
+  }
   damage?.(r?.ride?.damage)
  }
 }

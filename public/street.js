@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {patrolBay,firstWalk} from './traffic.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 import {rainField,rainSize} from './road-feel.js'
@@ -79,11 +80,21 @@ export function coatStreet(material,low,loader){
    float grain=texture2D(rain,roadUV*vec2(.22,.34)).r;
 
    float tracks=roadTracks(x);
-   float crossing=s<90.?55.:(s<160.?126.:195.);
+   float crossing=s<90.?${firstWalk.toFixed(2)}:(s<160.?126.:195.);
    float bars=stripe(s-crossing,1.75)*stripe(fract(x+.5)-.5,.265)*stripe(x,7.49);
    float stop=stripe(s-crossing+3.,.108)*stripe(x,7.8);
    float lanes=stripe(ax-3.,.069)*stripe(mod(s+.5,6.)-1.5,1.5)*step(2.2,abs(s-crossing));
    float paint=max(max(stop,bars),max(lanes,stripe(ax-7.87,.062)));
+   // Inset lines mark the patrol pocket. The film car uses four short
+   // yellow wheel marks so the through lane and crossing stay readable.
+   vec2 bay=mat2(cos(${patrolBay.a.toFixed(7)}),sin(${(-patrolBay.a).toFixed(7)}),
+      sin(${patrolBay.a.toFixed(7)}),cos(${patrolBay.a.toFixed(7)}))*
+      vec2(roadCoord.z-${patrolBay.x.toFixed(6)},s-${patrolBay.s.toFixed(2)});
+   float pocket=max(stripe(abs(bay.x)-1.35,.056)*stripe(bay.y,3.08),
+                    stripe(abs(bay.y)-3.,.065)*stripe(bay.x,1.4));
+   paint=max(paint,pocket);
+   float stageMark=max(stripe(ax-1.39,.067)*stripe(abs(s-52.)-2.1,.68),
+                       stripe(abs(s-52.)-2.73,.065)*stripe(ax-1.06,.38));
    float chips=smoothstep(.17,.48,grit*2.8+grain*.48);
    float wear=clamp(.72+grain*.4-tracks*.29,.18,1.)*chips;
    float wet=smoothstep(.31,.55,water-grit*.23),pool=poolDepth(water,ax);
@@ -100,6 +111,7 @@ export function coatStreet(material,low,loader){
    diffuseColor.rgb*=1.-.15*rim;
    diffuseColor.rgb*=mix(1.08,.49,wet)*(1.-.26*tracks)*(.79+grain*.4);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.71,.62),paint*wear*.83);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.56,.085),stageMark*wear);
    diffuseColor.rgb*=1.-.68*smoothstep(7.69,8.29,ax);
   `).replace('#include <roughnessmap_fragment>',`
    #include <roughnessmap_fragment>

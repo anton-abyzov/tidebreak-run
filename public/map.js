@@ -41,7 +41,7 @@ function chart(){
  <g class="waterLabels">${gate}<text x="259" y="172">BISCAYNE</text><text x="281" y="188">BAY</text>
  <path d="M337 65l7 -23 7 23 -7 -4z" fill="#fff"/><text x="339" y="35">N</text></g>
  <g class="landLabels"><text x="21" y="468">Tide Bank</text><text x="18" y="360">Ocean Drive</text><text x="18" y="255">Marina</text></g>
- <g fill="#122d38" stroke="#fff1d8" stroke-width="2"><rect x="175" y="453" width="18" height="19" rx="3"/><rect x="178" y="226" width="12" height="12" rx="2"/></g>
+ <g fill="#122d38" stroke="#fff1d8" stroke-width="2"><rect x="175" y="453" width="18" height="19" rx="3"/><path d="M173.5 222.5V232H194.5V222.5" fill="none" stroke-width="3.6"/></g>
  <g id="relayMarks" style="display:none">${marks.map((station,i)=>'<g transform="translate('+xy(lane(station),station)+')"><circle r="6" id="mark'+i+'" fill="#ffdb89"/><text x="21" y="4">'+names[i]+'</text></g>').join('')}</g>
  <circle id="mapPatrol" style="display:none" r="5" fill="#2d56c8" stroke="#ff776d" stroke-width="3"/>
  <circle id="mapTarget" r="11" fill="none" stroke="#ffd96d" stroke-width="3"/>
@@ -107,8 +107,12 @@ export function installMap(read,seat,reset){
   const [s,gx]=gates[Math.min(r.gate,3)]
   const j=r.job,active=j?.status==='rolling'
   $('relayMarks').style.display=active?'':'none'
-  $('mapPatrol').style.display=j?.patrol?'':'none'
-  if(j?.patrol)loc('mapPatrol',j.patrol)
+  const cruiser=r.patrol||j?.patrol
+  $('mapPatrol').style.display=cruiser?'':'none'
+  if(cruiser){
+   loc('mapPatrol',cruiser)
+   $('mapPatrol').setAttribute('stroke',cruiser.lights===false?'#a3cedc':'#ff776d')
+  }
   if(active)for(let i=0;i<3;i++)$('mark'+i).setAttribute('fill',i<j.index?'#49fbcf':'#ffdb89')
   const target=active?point(marks[j.index]):r.roam?r.ride:entry?{x,s:-7}:r.stage==='vault'?{x:seat()?2:-2,s:12}:r.stage==='exit'?r.ride:r.stage==='drive'?{x:0,s:226}:{x:gx,s}
   loc('mapTarget',target)
@@ -123,7 +127,7 @@ export function installMap(read,seat,reset){
   $('plazaMe').setAttribute('transform','translate('+(150+p.x*15)+' '+(10+(-p.s-5)*8)+')')
   $('plazaWay').setAttribute('d','M'+(150+p.x*15)+' '+(10+(-p.s-5)*8)+' L'+(150+x*15)+' 26')
   text('mapTitle',r.roam?'Free roam':entry?'Choose a door':routeName[choice]+' route')
-  text('mapGoal',entry?(choice==='gallery'?'West ring · Hold '+action+' once.':'East ring · Hold '+action+', release, then hold again.')+' Either player can unlock the door.':r.roam?ride?'Follow Ocean Drive. Brake to a stop to exit.':'Return to the coupe at the gold ring.':$('task').textContent)
+  text('mapGoal',entry?(choice==='gallery'?'West ring · Hold '+action+' once.':'East ring · Hold '+action+', release, then hold again.')+' Either player can unlock the door.':r.roam?position.s>202?'Marina · Park before the gate. Walk along either dock.':ride?'Follow Ocean Drive. Brake to a stop to exit.':'Return to the coupe at the gold ring.':$('task').textContent)
   text('mapProgress',r.roam?'Waterfront  /  '+Math.round(position.s-24)+' m from the bank':(entry?'Plaza':r.stage==='vault'?'Bank':r.stage==='exit'?'Getaway':ride?'Waterfront':'Finish')+'   /   '+r.gate+' of 4 gates')
   text('mapKeys',touch?'Tap a door, then Resume':pad?'D-pad ← → select · Cross resume':'← → select · Enter or M resume')
   $('mapKeys').hidden=!entry

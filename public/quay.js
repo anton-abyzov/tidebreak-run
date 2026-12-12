@@ -1,3 +1,4 @@
+import {addLanding} from './landing.js'
 import * as T from 'three'
 import {lane} from './course.js'
 import {curbHeight,walkHeight,driveways} from './curbs.js'
@@ -49,6 +50,7 @@ export function curbGeometry(){
 }
 
 export function addQuay({scene,box,curb,low}){
+ const landing=addLanding({scene,box,curb,low})
  const kerb=new T.Mesh(curbGeometry(),curb)
  kerb.name='Boulevard • rolled curb';kerb.receiveShadow=true;scene.add(kerb)
  const navy=0x203246,cap=0xeadfc7
@@ -107,5 +109,5 @@ export function addQuay({scene,box,curb,low}){
  gates.name='Port gates'
  items.forEach(([matrix,color],i)=>{gates.setMatrixAt(i,matrix);gates.setColorAt(i,color)})
  gates.castShadow=!low;gates.receiveShadow=true;scene.add(gates)
- return (visible,roam)=>{kerb.visible=visible;gates.visible=visible&&!!roam}
+ return (visible,roam)=>{kerb.visible=landing.visible=visible;gates.visible=visible&&!!roam}
 }

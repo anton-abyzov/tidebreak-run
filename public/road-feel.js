@@ -1,3 +1,4 @@
+import {firstWalk} from './traffic.js'
 import {lane} from './course.js'
 
 // Wet road edges lose more grip than the wheel tracks. Paint and bridge
@@ -11,14 +12,14 @@ export function tyreGrip(x,s){
  const edge=Math.min(1,Math.max(0,(across-4.9)/2.6))
  // Average coverage across a tyre contact patch instead of switching
  // the grip of the entire car the instant it touches a paint edge.
- const crossing=s<90?55:s<160?126:195
+ const crossing=s<90?firstWalk:s<160?126:195
  const bars=coverage(Math.abs(s-crossing)-1.75)*coverage(Math.abs(across-Math.round(across))-.265)
  const hold=coverage(Math.abs(Math.min(s-24,226-s)-3.75)-.155)
  return 1-.21*edge-.14*Math.max(bars,hold)-.055*(1+Math.sin(s*.42+x*.81))
 }
 export function chassis(c,dt){
  const moving=Math.min(1,Math.abs(c.v)/6)
- const station=c.s<90?55:c.s<160?126:195
+ const station=c.s<90?firstWalk:c.s<160?126:195
  const seam=Math.max(0,1-Math.abs(Math.abs(c.s-station)-2.05)/.42)
  const rough=(Math.sin(c.s*2.37)*.003+Math.sin(c.s*.91+c.x)*.004+seam*.017)*moving
  // A damped sprung mass absorbs road ripple, weight transfer and impact.

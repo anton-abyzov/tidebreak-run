@@ -218,8 +218,33 @@ export function createRunner(model,index){
  })
  let next=2.1+index*1.65,cycle=0,elapsed=0
  let expression=.15,tension=0,attention=0,shift=.6+index*.31,focus=0,dx=0,dy=0,x=0,y=0
+ const gait=body.userData.gait={speed:0,phase:0,weight:0,stride:0}
+ let lastX,lastZ
  function update(dt,p){
   elapsed+=dt
+  // Sample the interpolated root rather than the network's binary moving flag.
+  // A slow stick, a stop against a wall and a sprint now have distinct strides.
+  if(Number.isFinite(p?.x)){
+   const {x,z}=body.position
+   const travel=lastX===undefined?0:Math.hypot(x-lastX,z-lastZ)
+   lastX=x;lastZ=z
+   const foot=!p.seat&&!p.down&&!(p.board?.t>0)
+   const speed=foot&&travel<1.6&&dt>0?Math.min(7,travel/dt):0
+   gait.speed=T.MathUtils.damp(gait.speed,speed,speed>gait.speed?18:13,dt)
+   if(!foot||travel>1.6)gait.speed=0
+   const rate=.52+.58*Math.min(1,gait.speed/6)
+   run.timeScale=rate
+   gait.phase=run.time/run.getClip().duration
+   gait.stride=Math.min(2.84,gait.speed*run.getClip().duration/rate)
+   gait.weight=T.MathUtils.smoothstep(gait.speed,.04,1.1)
+   if(foot){
+    const weight=gait.weight*(.22+.78*T.MathUtils.smoothstep(gait.speed,.75,5.6))
+    if(Math.abs(weight-run.weight)>.0001){
+     run.weight=weight;idle.weight=1-weight
+     mixer.update(0)
+    }
+   }
+  }
   // During the approach the host still advances the runner. Once the
   // latch motion begins, fade out its stride before solving contact so
   // the residual run clip cannot pull a shoulder away from the door.

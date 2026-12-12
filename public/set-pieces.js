@@ -6,6 +6,7 @@ import {marks,names,point,zone} from './relay.js'
 export function stageRoute(scene,patrol,shade){
  const unitShadow=shade(4.35,6.7)
  const wheels=['FL','FR','RL','RR'].map(s=>patrol.getObjectByName('Wheel'+s))
+ let previousRun,previousHeading=0
  const frame=new T.BoxGeometry()
  const gold=new T.MeshBasicMaterial({color:0xffce69,toneMapped:false})
  const dark=new T.MeshStandardMaterial({color:0x142b38,metalness:.47,roughness:.39})
@@ -40,19 +41,28 @@ export function stageRoute(scene,patrol,shade){
   return group
  })
  return (r,dt)=>{
-  const j=r.job,u=j?.patrol
+  const j=r.job,u=r.patrol||j?.patrol
   for(const [i,o] of rig.entries())o.visible=j?.status==='rolling'&&j.index===i
   const on=!!(r.roam&&u)
   if(on){
-   const k=patrol.visible?1-Math.exp(-dt*17):1
-   patrol.position.x+=(u.x-patrol.position.x)*k
-   patrol.position.z+=(-u.s-patrol.position.z)*k
-   patrol.rotation.y=Math.PI-u.a
+   const moving=patrol.visible&&previousRun===r.run
+   const k=moving?1-Math.exp(-dt*14):1
+   const dx=(u.x-patrol.position.x)*k,dz=(-u.s-patrol.position.z)*k
+   patrol.position.x+=dx;patrol.position.z+=dz
+   const da=Math.atan2(Math.sin(u.a-previousHeading),Math.cos(u.a-previousHeading))
+   previousHeading=moving?previousHeading+k*da:u.a
+   previousRun=r.run
+   patrol.rotation.y=Math.PI-previousHeading
    unitShadow.position.set(patrol.position.x,.026,patrol.position.z)
-   unitShadow.rotation.z=-u.a
-   for(const w of wheels)if(w)w.rotation.x+=u.v*dt/.395
+   unitShadow.rotation.z=-previousHeading
+   const travel=moving?dx*Math.sin(previousHeading)-dz*Math.cos(previousHeading):0
+   for(const [i,w] of wheels.entries())if(w){
+    w.rotation.order='YXZ'
+    w.rotation.x+=travel/.395
+    if(i<2)w.rotation.y=(w.rotation.y+(Math.max(-.38,Math.min(.38,-da*1.8))-w.rotation.y)*k)
+   }
   }
   patrol.visible=unitShadow.visible=on
-  return on
+  return on&&(u.lights??true)
  }
 }

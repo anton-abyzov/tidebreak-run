@@ -1,5 +1,7 @@
 // A single normalized timeline for the room, hand rig and both hinged panels.
 export const NPC_SECONDS=5.1
+// Shared steering column for the wheel spokes and both glove targets.
+export const steeringAngle=steer=>.64*steer
 export const duration=kind=>kind==='take'?3.7:1.7
 function smooth(t,a,b){
  const u=Math.max(0,Math.min(1,(t-a)/(b-a)))

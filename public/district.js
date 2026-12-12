@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {pavements,crossings} from './traffic.js'
+import {pavements,crossings,parkingOffset,bayWidth,bayLength,bayEdge} from './traffic.js'
 import {driveways,curbHeight,walkHeight,outerRail,surfaceHeight,fixtures} from './curbs.js'
 import {createMasonry} from './masonry.js'
 
@@ -157,38 +157,63 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
   ['LIDO',0xffebbb,0x0f635e,0xffde86],['SOL',0xffcdbf,0x814059,0xff9daa],
   ['VISTA',0xdce9ee,0x283960,0x8ce6ff],['PALMA',0xfbe9d8,0x236853,0xa8fbbd]
  ]
- // A continuous, UV-mapped promenade follows the actual curve, not overlapping slabs.
- function strip(k,lo,hi,y,m,tint,from=24,to=226){
-  const verts=[],uv=[],indices=[]
-  for(let s=from;s<=to;s+=.5){
-   for(const dist of [lo,hi]){
-    const x=lane(s)+dist*k
-    let height=y
-    if(lo>=8.5){
-     const h=surfaceHeight(x,s)
-     height=h+.01*(1-h/walkHeight)+y-walkHeight
-    }
-    verts.push(x,height,-s)
-    uv.push(dist/3,s/3)
+ // A common station grid for the gutter, dropped crossings and recessed
+ // parking pads keeps the chamfers watertight against the curved footway.
+ const slab=createMasonry(loader,low).concrete
+ slab.color.setScalar(1.19)
+ const paving=new Map()
+ function ribbon(k,lo,hi,stations,material,select){
+  for(let n=1;n<stations.length;n++){
+   const start=stations[n-1],end=stations[n]
+   const m=select?select((start+end)*.5):material
+   if(!paving.has(m))paving.set(m,{positions:[],uv:[],indices:[]})
+   const {positions,uv,indices}=paving.get(m),i=positions.length/3
+   for(const s of [start,end])for(const dist of [lo,hi]){
+    const x=lane(s)+dist*k,h=surfaceHeight(x,s)
+    const y=lo<8.5?.008:h+.01*Math.max(0,1-curbHeight(s)/walkHeight)*Math.max(0,(11.75-dist)/3.25)
+    positions.push(x,y,-s);uv.push(dist/3,s/3)
    }
-   const i=4*(s-from)
-   if(s>from)indices.push(...(k===1?[i-2,i-1,i,i,i-1,i+1]:[i-2,i,i-1,i+1,i-1,i]))
+   indices.push(...(k===1?[i,i+1,i+2,i+2,i+1,i+3]:[i,i+2,i+1,i+3,i+1,i+2]))
   }
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(verts,3))
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  g.setIndex(indices);g.computeVertexNormals()
-  if(m!==brick)m.color.set(tint)
-  const path=new T.Mesh(g,m);path.receiveShadow=true;street.add(path)
  }
+ const samples=Array.from({length:405},(_,i)=>24+i*.5)
+ pavers.color.set(0xfff2df)
  box(-14,-1.02,125,84,1.5,202,0x594d44)
  // Rear terrace under the inland skyline, including the deepest bend.
  box(-44.5,-.77,125,45,2.1,202,0xbfb7aa,concrete)
- for(const k of [-1,1]){
-  strip(k,8.5,9.05,walkHeight,pavers,0xfff2df)
-  strip(k,9.05,9.38,walkHeight,brick,0xffffff)
-  strip(k,9.38,11.75,walkHeight,pavers,0xfff2df)
-  strip(k,11.75,k===1?13.5:36,walkHeight,pavers,0xfff2df)
+ const near=parkingOffset-bayWidth,far=parkingOffset+bayWidth
+ for(const {side:k,parking} of pavements){
+  const knots=new Set(samples)
+  for(const at of parking)for(const sign of [-1,1]){
+   knots.add(at+sign*bayLength);knots.add(at+sign*(bayLength+bayEdge))
+  }
+  const stations=[...knots].sort((a,b)=>a-b)
+  const edges=[8.5,near-bayEdge,near,9.05,9.38,far,far+bayEdge,11.75,k===1?13.5:36]
+  for(let i=1;i<edges.length;i++){
+   const a=edges[i-1],b=edges[i]
+   const normal=a===9.05?brick:pavers
+   const inBay=a>=near-bayEdge&&b<=far+bayEdge
+   ribbon(k,a,b,stations,normal,s=>inBay&&parking.some(at=>Math.abs(s-at)<bayLength+bayEdge)?slab:normal)
+  }
+  for(const s of parking){
+   // Follow the paint around the bay, including the curved outer corners.
+   const y=surfaceHeight(lane(s)+k*parkingOffset,s)+.006
+   for(const sign of [-1,1]){
+    const end=s+sign*(bayLength-.113)
+    box(lane(end)+k*parkingOffset,y,end,2*bayWidth-.11,.01,.085,cream)
+    const dist=parkingOffset+sign*(bayWidth-.091)
+    for(let j=-3;j<3;j++){
+     const z=s+j*.87,dx=lane(z+.87)-lane(z)
+     box(lane(z)+k*dist+dx/2,y,z+.435,.075,.01,Math.hypot(dx,.87)+.004,cream,matte,Math.atan2(dx,.87))
+    }
+   }
+   // Parking plate bolts to the outside rail, away from the footpath.
+   const sx=lane(s)+k*(outerRail+.125)
+   column(sx,1.602,s,.032,.49,0x779296,metal)
+   box(sx,1.961,s,.48,.51,.065,0x16456d,metal)
+   for(const [u,v,w,h] of [[-.085,0,.059,.341],[.015,.144,.173,.055],[.091,.07,.056,.166],[.015,0,.173,.055]])
+    box(sx+u,1.961+v,s-.038,w,h,.013,cream)
+  }
  }
  // Bank-side returns enclose the plaza on reverse views, with the centre
  // kept open through the portico. The upper storey bridges the atrium roof.
@@ -219,7 +244,8 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  const runoff=new T.MeshStandardMaterial({map:map('concrete_pavers_02-Diffuse',2,.61),
   roughnessMap:map('white_stucco_02-Diffuse',2,.36,true),roughness:.48,metalness:.26})
  for(const k of [-1,1]){
-  strip(k,7.97,8.27,.008,runoff,0x625958)
+  runoff.color.set(0x625958)
+  ribbon(k,7.97,8.27,samples,runoff)
   for(let s=31;s<223;s+=14){
    const a=Math.atan(lane(s+.5)-lane(s-.5)),x=lane(s)+k*8.105
    box(x,.014,s,.205,.009,.78,0x1d2329,metal,a)
@@ -227,6 +253,14 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
     box(x+i*.082*Math.sin(a),.021,s+i*.082*Math.cos(a),.196,.009,.034,0x77726c,metal,a)
    }
   }
+ }
+ for(const [m,{positions,uv,indices}] of paving){
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(indices);g.computeVertexNormals()
+  const path=new T.Mesh(g,m);path.name='Promenade • '+(m===slab?'parking':'walk')
+  path.receiveShadow=true;street.add(path)
  }
  function sprite(size,paint){
   const cvs=document.createElement('canvas');cvs.width=cvs.height=size
@@ -823,14 +857,11 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
    box(edge(s),.487,s,.257,.175,.266,0x677075,metal,a)
    box(edge(s),1.293,s,.147,.074,.151,brass,metal,a)
   }
-  for(const s of [25,225]){
-   const x=lane(s)+k*10.68
-   for(const y of [.69,1,1.35])box(x,y,s,4.74,.087,.087,ink,metal)
-   for(const distance of [8.31,9.49,10.67,11.85,13.025]){
-    if(distance>13&&s===25)continue
-    column(lane(s)+k*distance,.904,s,.069,1.02,ink,metal)
-    column(lane(s)+k*distance,1.4,s,.084,.07,brass,metal)
-   }
+  // The bank end is closed. The marina end returns onto the two piers.
+  for(const y of [.69,1,1.35])box(k*10.68,y,25,4.74,.087,.087,ink,metal)
+  for(const distance of [8.31,9.49,10.67,11.85]){
+   column(k*distance,.904,25,.069,1.02,ink,metal)
+   column(k*distance,1.4,25,.084,.07,brass,metal)
   }
   // Coping joints, reflective edge studs and driveway threshold stones.
   for(let s=26;s<225;s+=2){

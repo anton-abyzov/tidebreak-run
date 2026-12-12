@@ -4,7 +4,7 @@ import {createMasonry} from './masonry.js'
 import {coastline} from './coast.js'
 import {setupVehicles} from './vehicles.js'
 import {setupBoarding} from './boarding.js'
-import {props,pavements} from './traffic.js'
+import {props,pavements,parkingOffset} from './traffic.js'
 import {addQuay,terminatePaint} from './quay.js'
 import {surfaceHeight,innerCurb} from './curbs.js'
 import {setupSpray} from './spray.js'
@@ -154,19 +154,6 @@ export async function init(read,me,{capture=false}={}){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
   mesh(scene,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true}),x,y,-s).castShadow=false
  }
- // Timber landing, channel flags and mooring hardware mark the handoff to the launch.
- for(const k of [-1,1]){
-  for(let j=0;j<20;j++)box(k*10.5,.14,226+j*.5,3.6,.38,.47,j%2?0x84634b:0x997659)
-  for(const d of [227,229,233,235]){
-   box(k*8.84,.24,d,.32,2.95,.32,0x4a4039)
-   box(k*8.84,1.66,d,.35,.18,.35,0xece7d9)
-   for(const y of [.89,1.13])box(k*8.84,y,d,.34,.11,.34,0xe2bb72)
-  }
-  box(k*8.8,2.58,226.15,.14,5.2,.14,0xbac6c4)
-  box(k*8.8,4.08,226.15,.19,1.93,.21,colors[k===1?1:0],0,false)
-  box(k*8.8,4.36,226.15,1.1,1.32,.06,navy)
-  sign('M',k*8.8,4.38,226.10,.82,1.04)
- }
  const {doors,update:bankUpdate}=addInterior({scene,low,box,mesh,mat,sign,surface,loader:textureLoader})
  const forecourt=addApproach(scene,low,textureLoader)
  const atmosphere=coastline(scene,textureLoader,low)
@@ -244,7 +231,7 @@ export async function init(read,me,{capture=false}={}){
   const group=new T.Group(),copy=car.clone()
   copy.traverse(m=>{if(m.isMesh)m.castShadow=false})
   copy.renderOrder=0;group.add(copy);group.rotation.y=-a+(k===1?Math.PI:0)
-  group.position.set(lane(s)+k*10.85,.412,-s)
+  group.position.set(lane(s)+k*parkingOffset,surfaceHeight(lane(s)+k*parkingOffset,s)+.011,-s)
   const sh=shade(3.8,7);sh.position.y=.016;group.add(sh)
   scene.add(group);parked.push(group)
  }
@@ -298,10 +285,10 @@ export async function init(read,me,{capture=false}={}){
   }
   return base
  }
- let bodyPitch=0,bodyRoll=0
+ let bodyPitch=0,bodyRoll=0,previousFloor=0
  const boarding=setupBoarding({scene,people,car,low,models,npcModel})
  const focusPoint=new T.Vector3(),lookPoint=new T.Vector3(),doorPoint=new T.Vector3()
- let boardingLast=false
+ let boardingLast=false,seatBlend=0
  const hoops=gates.map(([s,x])=>{
   const a=mesh(scene,new T.TorusGeometry(8,.075,8,72),mat(gold,false),x,-.7,-s)
   for(const k of [-1,1]){
@@ -336,6 +323,9 @@ export async function init(read,me,{capture=false}={}){
   if(lastRun!==r.run||changed&&stage==='vault'){orbit.reset();lastRun=r.run}
   const self=r.players[me],transition=self.board
   const viewerS=view===3?80:r.roam&&!self.seat?self.s:r.ride.s
+  const justSeated=boardingLast&&!transition&&self.seat
+  if(justSeated)seatBlend=1
+  else seatBlend=Math.max(0,seatBlend-dt*2.5)
   if(transition&&!boardingLast)orbit.reset()
   if(view===3&&(!r.roam||self.seat||transition||self.moving||self.jump||orbit.active))view=0
   boardingLast=!!transition
@@ -368,7 +358,7 @@ export async function init(read,me,{capture=false}={}){
    const {body,mixer,run,idle}=people[i]
    body.visible=!(r.roam&&p.ai)&&(!p.seat||sail||!!p.board)
    const actor=people[i]
-   actor.ground.lerp(v3.set(p.x,.014,-p.s),mix)
+   actor.ground.lerp(v3.set(p.x,.014,-p.s),changed||!p.moving?mix:1-Math.exp(-dt*12))
    actor.ground.y=.014+(r.roam?stepHeight(actor.ground.x,-actor.ground.z):0)
    body.position.copy(actor.ground)
    // Animation and foot planting work in a local, level ground frame.
@@ -399,6 +389,8 @@ export async function init(read,me,{capture=false}={}){
   const jump=changed||Math.abs(vehicle.position.z+c.s)>9
   const blend=jump?1:mix
   const speed=limit(Math.abs(c.v)/36,0,1),impact=c.impact||0
+  // Height is absolute, not an increment to the last suspension sample.
+  if(!sail)car.position.y-=previousFloor
   vehicle.position.lerp(v3.set(c.x,sail?wave(c.x,c.s,elapsed)-.72:drive?(c.heave||0):0,-c.s),blend)
   under.visible=car.visible
   for(const lamp of lamps){lamp.scale.set((c.accel||0)<-4?1.12:.52,.36,1);lamp.material.opacity=(c.accel||0)<-4?.95:.45}
@@ -410,6 +402,7 @@ export async function init(read,me,{capture=false}={}){
   vehicle.rotation.z=bodyRoll
   car.rotation.x=bodyPitch
   const floorY=r.roam||drive?suspension(angle):0
+  if(!sail)previousFloor=floorY
   if(!r.roam&&!drive)for(let i=0;i<4;i++)wheels[i].position.y=hubs[i].y
   under.position.set(car.position.x,.03+floorY,car.position.z)
   under.quaternion.copy(car.quaternion);under.rotateX(-Math.PI/2)
@@ -464,14 +457,11 @@ export async function init(read,me,{capture=false}={}){
   const pursuit=cueRoute(r,dt)
   fleet(elapsed,pursuit&&!reduceMotion)
   vehicles(r,dt)
-  car.position.y-=floorY
   boarding(r,dt)
-  car.position.y+=floorY
   if(r.roam)for(const [i,p] of r.players.entries()){
-   const b=people[i].body,transfer=p.board
-   const phase=transfer?(transfer.kind==='exit'?1-transfer.t:transfer.t):p.seat?1:0
-   const support=stepHeight(b.position.x,-b.position.z)
-   b.position.y+=T.MathUtils.lerp(support,floorY,T.MathUtils.smoothstep(phase,.35,.65))
+   if(p.board?.t>0||p.seat)continue
+   const b=people[i].body
+   b.position.y+=stepHeight(b.position.x,-b.position.z)
   }
   // The tinted shell is opaque when both doors close. Preserve active
   // seating poses but skip the two fully occluded skinned meshes.
@@ -503,7 +493,7 @@ export async function init(read,me,{capture=false}={}){
   const framingX=center.x+limit(companion.x-center.x,-5,5)*portraitBias
   const targetX=framingX-Math.sin(aim)*boom+Math.cos(aim)*shoulder
   const targetZ=center.z+Math.cos(aim)*boom+Math.sin(aim)*shoulder
-  const damping=(jump&&!boardingLast&&!launching)||orbit.active?1:1-Math.exp(-dt*(ride?12:19))
+  const damping=(jump&&!justSeated&&!boardingLast&&!launching)||orbit.active?1:1-Math.exp(-dt*(seatBlend>0?7:ride?12:19))
   cam.position.lerp(v3.set(targetX,center.y+rise+kick*Math.sin(elapsed*51)*.095,targetZ),damping)
   // Keep the lens out of the vault jamb while the runner passes through.
   if(!ride&&!r.roam){
@@ -513,19 +503,19 @@ export async function init(read,me,{capture=false}={}){
   }
   // The lens starts above the quay and follows the hull as it clears the slip.
   if(sail&&c.s<244)cam.position.y=Math.max(cam.position.y,3.2-(c.s-230)*.07)
-  const focus=ride?7:3.6
+  const focus=ride?7-6*T.MathUtils.smoothstep(seatBlend,0,1):3.6
   lookPoint.set(framingX+Math.sin(aim)*focus,center.y+(ride?(sail?.97:.76):1.2),center.z-Math.cos(aim)*focus)
   if(transition&&!orbit.active&&!reduceMotion){
    const {side,t,kind}=transition
    const taking=kind==='take',ease=T.MathUtils.smoothstep
    // Follow the hand out to the door edge, widen for the departing
    // motorist, then ease back behind the chassis for the seated shot.
-   const alpha=ease(t,0,taking?.135:.22)*(1-ease(t,taking?.835:.77,1))
+   const alpha=ease(t,0,taking?.15:.21)*(1-ease(t,taking?.79:.74,1))
    const catchStep=taking?ease(t,.23,.475)*(1-ease(t,.52,.83)):0
    const target=taking?1.18+.46*catchStep:.93
-   const radius=(taking?4.56+.94*catchStep:4.34)+narrow*2.64
-   const yaw=angle-side*(.88+.43*ease(t,0,.72))
-   doorPoint.set(car.position.x-Math.sin(yaw)*radius,1.58+floorY+narrow+.41*catchStep,car.position.z+Math.cos(yaw)*radius)
+   const radius=(taking?5.15+1.04*catchStep:5.36)+narrow*2.64
+   const yaw=angle-side*(1.02+.27*ease(t,0,.72))
+   doorPoint.set(car.position.x-Math.sin(yaw)*radius,1.91+floorY+narrow+.47*catchStep,car.position.z+Math.cos(yaw)*radius)
    cam.position.lerp(doorPoint,alpha)
    lookPoint.lerp(doorPoint.set(car.position.x+side*target*Math.cos(angle)-.28*Math.sin(angle),.99+floorY-.15*catchStep,car.position.z+side*target*Math.sin(angle)+.28*Math.cos(angle)),alpha)
   }
