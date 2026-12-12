@@ -53,11 +53,11 @@ function wearable(forearm,index){
  }
 }
 
-export function setupPose(body,index){
+export function setupPose(body,index,civilian=false){
  const get=name=>body.getObjectByName(name)
  const gloves=get('char1')?.morphTargetInfluences??[0,0]
  const hips=get('Hips'),spine=get('Spine02'),chest=get('Spine')
- const wrist=get('RightHand'),display=index<0?null:wearable(get('RightForeArm'),index)
+ const wrist=get('RightHand'),display=index<0||civilian?null:wearable(get('RightForeArm'),index)
  // Independent pivots leave the original clip channels intact. Three's
  // property mixer may skip identical samples, including a stationary idle.
  const pivots=new Map()
@@ -168,7 +168,11 @@ export function setupPose(body,index){
    const z=f<stance?span*.5-stride*f:span*(swing*swing*(3-2*swing)-.5)-.15*fast*Math.sin(2*Math.PI*swing)
    const rise=arc*arc*(.095+.28*fast)*(1.22-.76*swing)
    const pitch=arc*arc*(.39+fast*.76)*(1.31-1.7*swing)
-   const point=foot.target.set(side*(.129-.037*fast),0,z).applyQuaternion(base).add(body.position)
+   // Keep the torso facing the selected beacon while the feet travel
+   // sideways or backward. Never let the ankles cross during a side step.
+   const lateral=gait.side||0
+   const spread=.129-.037*fast+Math.abs(lateral)*.093
+   const point=foot.target.set(side*spread+z*lateral*.51,0,z*(gait.forward??1)).applyQuaternion(base).add(body.position)
    if(!foot.held&&f<stance){
     foot.lock.copy(point);foot.yaw=heading
    }
@@ -351,5 +355,138 @@ export function setupPose(body,index){
   const correction=pelvis===undefined?T.MathUtils.lerp(body.position.y-grounded(),.485-height,seat):pelvis-height
   lift(correction*weight)
  }
+ // Local reactions layer over the mixer and leg plant. This runs only
+ // for pedestrians, after the world has resolved their actual ground level.
+ const contact=new V(),offset=new V(),stepPoint=new V()
+ const support=[new V(),new V()]
+ let lastTouch,aimBlend=0,raiseBlend=0,eyesTurn=0,signal=0
+ function additive(bone,axis,rad){
+  if(Math.abs(rad)<.00001)return
+  delta.setFromAxisAngle(axis,rad).premultiply(base).multiply(inverse)
+  correct(bone,delta,1)
+ }
+ function palm(side,x,y,z,w,curl){
+  if(w<=.001)return
+  contact.set(x,y,z).applyQuaternion(base).add(body.position)
+  update.grip(side,contact,w)
+  const j=side>0?0:1
+  gloves[j]=T.MathUtils.lerp(gloves[j],curl,w)
+ }
+ let seatedBlend=0
+ update.seatedSignal=(dt,active)=>{
+  seatedBlend=T.MathUtils.damp(seatedBlend,active?1:0,active?10:8,dt)
+  if(seatedBlend<.001)return
+  body.getWorldQuaternion(base);inverse.copy(base).invert()
+  for(const s of [1,-1])palm(s,s*.178,1.035+s*.02,.285,seatedBlend,.018)
+  additive(neck,up,.32*seatedBlend)
+ }
+ update.encounter=(p,dt,time,a)=>{
+  seatedBlend=0
+  const {fear,shock,relief,stagger,glance,detain,arrest,coach}=a
+  const damp=T.MathUtils.damp
+  const shot=p.shot>0?time-p.shot:10,orb=p.throwAt>0?time-p.throwAt:10
+  const tap=p.touch,t=tap?time-tap.t:10
+  const pulse=(t,i,j,k,l)=>smooth(t,i,j)*(1-smooth(t,k,l))
+  const recoil=pulse(shot,0,.043,.053,.23)
+  const toss=pulse(orb,0,.145,.345,.71)
+  const draw=pulse(orb,0,.146,.17,.30)
+  const release=pulse(orb,.164,.30,.35,.64)
+  const throwSide=p.mode===2?1:0
+  const touch=pulse(t,0,.147,.403,.72)
+  const load=pulse(t,0,.104,.12,.25)
+  const extend=pulse(t,.105,.27,.312,.574)
+  const hand=tap?.side===-1?1:-1
+  const miss=tap?.kind==='miss',reach=tap?.kind==='reach'
+  const drive=extend*(miss?.7:reach?.65:1)
+  const ready=coach&&!detain?.63:0
+  const guard=Math.max(shock,fear*.65,ready*(1-touch))
+  const down=!!p.down
+  if(down||p.jump||p.board||p.seat){
+   aimBlend=raiseBlend=signal=eyesTurn=0;lastTouch=undefined
+   return
+  }
+  body.getWorldQuaternion(base);inverse.copy(base).invert()
+  eyesTurn=damp(eyesTurn,glance,11,dt)
+  aimBlend=damp(aimBlend,p.aim||shot<.23?1:0,16,dt)
+  raiseBlend=damp(raiseBlend,arrest?1:0,arrest?10:6,dt)
+  signal=damp(signal,detain?1:0,8,dt)
+  const aimed=aimBlend*(1-toss)*(1-touch)*(1-raiseBlend)*(1-shock)
+  const sideMotion=Math.sin(time*4.7+index*2.1)
+  const wind=.041*sideMotion
+  const twist=.29*draw-.32*release-hand*(.29*drive-.19*load)+.16*aimed
+  const bend=.26*shock+.17*fear+.09*relief+.19*stagger+.24*drive-.08*load
+   +.18*release-.1*draw-.085*recoil+.04*aimed
+  additive(spine,right,bend)
+  additive(chest,up,twist)
+  additive(spine,roll,.17*stagger+.048*sideMotion*fear+.057*draw)
+  additive(neck,up,eyesTurn-.62*twist)
+  additive(neck,right,.22*shock-.22*fear+.19*relief-.53*bend+.079*raiseBlend)
+  if(touch>.001||stagger>.01||shock>.01){
+   const shift=pivots.get(hips).position
+   shift.y-=100*(.084*load+.089*drive+.034*touch+.09*stagger+.043*shock)
+   shift.z+=100*(.132*drive-.034*load-.083*stagger)
+   shift.x+=100*(.052*hand*drive+.054*stagger)
+  }
+  if(guard>.001){
+   for(const s of [1,-1]){
+    palm(s,s*(.205+.14*stagger),1.32+.126*shock+s*.049+.04*sideMotion,
+     .34+.046*s+.04*stagger,guard,coach?.43:.08)
+   }
+  }
+  if(aimed>.001){
+   // Lead with the glowing wrist. The support hand stays under the forearm.
+   const pitch=T.MathUtils.clamp(((p.aimY??(body.position.y+1.4))-body.position.y-1.39)*.14,-.26,.25)
+   const h=1.40+pitch+.058*recoil-.012*throwSide
+   palm(-1,-.098,h,.525-.074*recoil,aimed,.27)
+   palm(1,-.042,h-.106,.351-.049*recoil,aimed,.38)
+  }
+  if(toss>.001){
+   palm(1,.241,1.21+.169*draw,.37-.16*release,toss,.23)
+   palm(-1,-.293-.117*draw+.21*release,1.39+.372*draw+.171*release,
+    .215-.353*draw+.267*release,toss,(1-release)*.84)
+  }
+  if(touch>.001&&tap){
+   if(lastTouch!==tap.t){
+    lastTouch=tap.t
+    for(const [j,s] of [1,-1].entries()){
+     support[j].set(s*.163,.176,-.028).applyQuaternion(base).add(body.position)
+    }
+   }
+   palm(-hand,-hand*.21,1.23+.14*load,.215+.10*load,touch,.22)
+   const rest=contact.set(hand*.25,1.19+.176*load,.206+.056*load).applyQuaternion(base).add(body.position)
+   offset.set(tap.x,tap.y,-tap.s)
+   if(Number.isFinite(offset.lengthSq()))rest.lerp(offset,extend)
+   update.grip(hand,rest,touch,offset)
+   // A few centimetres of weight at the toe bridge interpolation error.
+   // Replant both legs against their stationary anchors below.
+   if(!miss&&extend>0){
+    offset.clampLength(0,.087).applyQuaternion(inverse)
+    pivots.get(hips).position.addScaledVector(offset,100*extend)
+   }
+   gloves[hand>0?0:1]=.035+.166*load
+  }
+  if(signal>.001){
+   palm(-1,-.218,1.47+wind,.456,signal,.026)
+   palm(1,.056,1.237,.232,signal,.24)
+  }
+  if(raiseBlend>.001){
+   for(const s of [1,-1])palm(s,s*.416,1.686+s*.024+wind*.32,.137,raiseBlend,.014)
+  }
+  if(touch>.001||stagger>.01||shock>.01){
+   const weight=Math.max(touch,stagger,shock)
+   for(const [j,s] of [1,-1].entries()){
+    const front=hand===s
+    const plant=pulse(t,.018,.181,.433,.712)
+    const stride=front?.226*plant:0
+    const arc=front?.076*4*plant*(1-plant):0
+    stepPoint.set(s*.045*plant,arc,stride).applyQuaternion(base)
+    if(touch>.001)stepPoint.add(support[j])
+    else stepPoint.set(s*(.182+.043*stagger),.176,(j?-.21:.086)*stagger).applyQuaternion(base).add(body.position)
+    update.plant(s,stepPoint,body.rotation.y,weight,front?.04*load:.13*drive)
+   }
+  }
+  if(display&&recoil>0)display(0,p,time,recoil)
+ }
+ update.wrist=out=>wrist.getWorldPosition(out)
  return update
 }

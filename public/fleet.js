@@ -386,7 +386,7 @@ export function setupFleetImpact({parked,patrol,car,low}){
   const clock=r.t||0,b=r.ride
   const age=b.hit?clock-b.hit.time:Infinity
   const occupied=car.visible&&r.players?.some(p=>p?.seat)&&!b.water
-  const target=occupied?(age>=0&&age<1.38?1:low?0:T.MathUtils.smoothstep(Math.abs(b.v||0),.26,1.6)):0
+  const target=occupied?(['stop','arrest','release'].includes(r.response?.phase)||age>=0&&age<1.38?1:low?0:T.MathUtils.smoothstep(Math.abs(b.v||0),.26,1.6)):0
   const last=reset?0:car.userData.cabinLight||0
   const clarity=T.MathUtils.damp(last,target,target>last?21:8.5,dt)
   car.userData.cabinLight=clarity<.004?0:clarity

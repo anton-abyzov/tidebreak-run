@@ -284,3 +284,9 @@ strong{display:block;font:clamp(24px,2.6vw,36px)/1.16 Race;text-transform:upperc
  #services button{padding:8px 11px}
 }
 @media(max-height:490px){#wallet{bottom:calc(var(--bottom) + var(--controls) + 39px);height:27px}}
+@media(any-pointer:coarse),(max-width:700px){
+ #actions:has(#project:not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr));width:min(59vw,288px);gap:4px}
+ #touch #actions:has(#project:not([hidden])) button{grid-column:auto;height:clamp(34px,5.4vh,44px);font-size:16px}
+ #touch #circuit,#touch #hands{font-size:16px}
+ #hud:has(#project:not([hidden])) #gauge{bottom:calc(var(--bottom) + max(152px,18vh))}
+}

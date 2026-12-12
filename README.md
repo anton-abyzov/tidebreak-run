@@ -29,6 +29,13 @@ The Node server reads `public/` and the installed Three.js modules directly. The
 | Move or steer | W A S D | Left stick |
 | Orbit | Drag or arrow keys | Right stick |
 | Jump | J | Cross |
+| Reach, spar with the coach, open a kiosk door or push a prop | X | Circle |
+| Start or stop Neon Circuit on foot | N | L2 + D-pad Up |
+| Aim and cycle between beacons | Shift and T | L2 and L2 + R3 |
+| Select Pulse or Scatter | 1 or 2 | L1 or R1 |
+| Project energy | F or Space | R2 |
+| Toss an energy orb | B | L2 + Circle |
+| Free recharge | R | Square |
 | Enter or exit at rest | E | Triangle |
 | Accelerate or brake | W or S | R2 or L2 |
 | Start or retry Last Light at rest | 2 | R1 |
@@ -36,6 +43,12 @@ The Node server reads `public/` and the installed Three.js modules directly. The
 | Garage | G | L3 |
 | Map | M | D-pad down or Share |
 | Controls and modes | H | Options |
+
+**Practice on foot.** Open the map to find the coach and the kiosk near the starting block. Face the coach, cart, cooler or door and wait for the hand prompt. Press once, then let the movement finish. Step back to avoid the coach’s reply. The heavier cart rolls less than the cooler. The door stops if a person is in its way.
+
+**Neon Circuit.** Start the optional 48-second round on foot. Turn the camera toward a beacon, aim and use the wristband. Switch targets if the path is blocked. Move or jump to dodge incoming light. Clear all three beacons to earn 250 CR per player who landed a hit. Players automatically stand up after a three-second recovery. Retry for free. Other people are never targets.
+
+**Patrol.** A serious driver-caused collision with the cruiser outside the film shoot can prompt a stop. Brake near the cruiser and stay still as the officer approaches. A brief detention ends automatically. There is no fine. This uses scripted reactions and animated poses.
 
 Approach the red coupe, get in and stop with everyone aboard. Start **Last Light**, hold gas through both arches and brake in the gold zone at Pier Cinema. Steering overrides the film route assist. Keep the panels intact for up to 1,200 CR each. Drive freely without a timer by skipping the job.
 
@@ -79,6 +92,13 @@ node collision-play.mjs http://127.0.0.1:4387 solo
 node collision-play.mjs http://127.0.0.1:4387 pair
 node collision-play.mjs http://127.0.0.1:4387 pair patrol.json patrol
 node collision-play.mjs http://127.0.0.1:4387 pair parked.json parked
+node citizen-check.mjs
+node officer-check.mjs
+node traffic-rescue-check.mjs
+node hand-check.mjs
+node encounter-check.mjs
+node encounter-play.mjs http://127.0.0.1:4387
+node circuit-play.mjs http://127.0.0.1:4387
 node spray-check.mjs
 node churn-check.mjs
 ```

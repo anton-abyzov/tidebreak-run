@@ -1,3 +1,6 @@
+import {stepCitizens,guideResponse,ensureCitizens} from './public/citizens.js'
+import {setupObjects,insideObject,handleHands,stepCoach,stepProps} from './public/hands.js'
+import {updateCircuit} from './public/challenge.js'
 import {recordHit,parkedBodies,stepTraffic} from './public/impact.js'
 import {floatCar,marinaContact} from './public/immersion.js'
 import {advancePatrol,parkedUnit,intersectsPatrol,patrolBlocksWalker} from './public/patrol.js'
@@ -355,7 +358,20 @@ function stageCoupe(r,s,direction){
   if(!cars.some(b=>intersectsPatrol(b,c))&&!r.players.some(p=>p&&!p.ai&&!p.seat&&patrolBlocksWalker(c,p)))return
  }
 }
+// A car displaced by another vehicle can stop on a walker. Find the
+// nearest clear point around the actual moved hull, including the cruiser.
+function clearTraffic(p,r,cars){
+ const blocked=q=>!onRoad(q.x,q.s,cars)||!clearOfCar(q.x,q.s,r.ride)||patrolBlocksWalker(r.patrol,q)||insideObject(r,q)
+ if(!cars.some(b=>patrolBlocksWalker(b,p))&&!patrolBlocksWalker(r.patrol,p))return
+ for(let reach=.12;reach<6;reach+=.16)for(let n=0;n<24;n++){
+  const a=n*Math.PI/12,q={x:p.x+reach*Math.sin(a),s:p.s+reach*Math.cos(a)}
+  if(blocked(q))continue
+  Object.assign(p,q,{moving:false,reaction:{kind:'stagger',t:r.t,x:p.x,s:p.s,strength:.86}})
+  return
+ }
+}
 function stepRoam(r,inputs,actions,save){
+ setupObjects(r);ensureCitizens(r)
  const c=r.ride,ps=r.players,occupant=r.occupant
  if(occupant?.state==='leaving'){
   occupant.t=Math.min(1,occupant.t+dt/NPC_SECONDS)
@@ -364,9 +380,10 @@ function stepRoam(r,inputs,actions,save){
  const pressed=i=>actions.get(r.keys[i])
  const keys=i=>inputs.get(r.keys[i])||''
  const driving=r.driver!==null&&ps[r.driver].seat
- if(driving&&r.job?.status!=='rolling'&&pressed(r.driver)?.has('2')&&
+ const held=['arrest','release'].includes(r.response?.phase)
+ if(!r.response&&driving&&r.job?.status!=='rolling'&&pressed(r.driver)?.has('2')&&
     !ps.some((p,i)=>pressed(i)?.has('e'))&&ready(r)){
-  r.breach=null;r.parked={};r.towed=null
+  r.breach=null;r.parked={};r.towed=null;r.challenge=null;r.bursts=[];r.objects=null;setupObjects(r)
   Object.assign(c,initialRide());stageCoupe(r,52,1)
   newTake(r)
   for(const p of ps)if(p.seat)Object.assign(p,{x:c.x,s:c.s,a:c.a})
@@ -378,13 +395,13 @@ function stepRoam(r,inputs,actions,save){
  if(tow){
   stageCoupe(r,197,-1)
   r.towed=r.t
- }else if(!c.water&&driving&&recover&&!ps.some(p=>p.board)&&pressed(r.driver)?.has('r'))stageCoupe(r,c.s,r.job?.status==='rolling'?1:c.s>125?-1:1)
+ }else if(!r.response&&!c.water&&driving&&recover&&!ps.some(p=>p.board)&&pressed(r.driver)?.has('r'))stageCoupe(r,c.s,r.job?.status==='rolling'?1:c.s>125?-1:1)
  roamHints(r)
  // Resolve exits first. A departing driver also lets the passenger out.
- if(driving&&ps[r.driver].canExit&&pressed(r.driver)?.has('e')){
+ if(!held&&driving&&ps[r.driver].canExit&&pressed(r.driver)?.has('e')){
   for(const [i,p] of ps.entries())if(p.seat&&!p.ai)board(p,c,'exit',i===r.driver?-1:1)
  }else for(const [i,p] of ps.entries()){
-  if(!pressed(i)?.has('e'))continue
+  if(held||p.down||p.touch||!pressed(i)?.has('e'))continue
   if(p.canExit)board(p,c,'exit',1)
   else if(p.canEnter){
    const first=r.driver===null
@@ -396,7 +413,7 @@ function stepRoam(r,inputs,actions,save){
  if(ps.some(p=>p.board)){
   Object.assign(c,initialRide(c),{x:c.x,s:c.s,a:c.a})
  }else if(!tow&&!c.water&&(driving||Math.hypot(c.vx,c.vs,c.yaw)>.001)){
-  const raw=driving?keys(r.driver):''
+  const raw=driving&&!held?keys(r.driver):''
   // The film unit rolls off its assisted throttle before the finish.
   // Leave the actual stop to the driver even at low frame rates.
   const assisted=r.job?.status==='rolling'&&Math.abs(direction(raw)[0])<.02&&raw.includes('w')
@@ -415,9 +432,14 @@ function stepRoam(r,inputs,actions,save){
   strikeProps(c,r.t,r.job?filmProps:props)
   if(!c.water&&c.braking&&c.v<.25&&c.v>-.9&&!c.stun)Object.assign(c,{v:0,vs:0,vx:0,yaw:0,slip:0,accel:0})
  }
- advancePatrol(r,dt)
+ if(!guideResponse(r,dt))advancePatrol(r,dt)
+ r.approach={vx:c.vx,vs:c.vs}
  stepTraffic(r,dt,constrainTraffic)
  const cars=ps.some(p=>!p.ai&&!p.seat)?parkedBodies(r):[]
+ const traffic=[r.patrol,...cars]
+ if(!c.water)traffic.push(c)
+ stepProps(r,traffic,dt)
+ stepCoach(r,traffic,dt)
  for(const [i,p] of ps.entries()){
   if(p.ai)continue
   if(p.board){
@@ -436,15 +458,28 @@ function stepRoam(r,inputs,actions,save){
     const side=(p.x-c.x)*Math.cos(c.a)-(p.s-c.s)*Math.sin(c.a)<0?-1:1
     Object.assign(p,doorway(c,side));clearExit(r,p,side)
    }
+   clearTraffic(p,r,cars)
    const x=p.x,s=p.s
-   walkRoad(p,keys(i),c,cars)
-   if(patrolBlocksWalker(r.patrol,p))Object.assign(p,{x,s,moving:false})
+   if(!p.down&&!p.touch&&!p.slide)walkRoad(p,keys(i),c,cars)
+   else p.moving=false
+   const entering=q=>Math.hypot(p.x-q.x,p.s-q.s)<.62&&Math.hypot(x-q.x,s-q.s)>Math.hypot(p.x-q.x,p.s-q.s)
+   if(patrolBlocksWalker(r.patrol,p)||insideObject(r,p)||r.citizens.some(q=>!q.hidden&&entering(q))||
+      ps.some(q=>q!==p&&!q.seat&&!q.ai&&entering(q)))Object.assign(p,{x,s,moving:false})
+   handleHands(r,p,pressed(i)||new Set(),traffic,dt)
   }
-  pressed(i)?.clear()
  }
+ const earned=updateCircuit(r,keys,pressed,traffic,dt)
+ for(const [i] of ps.entries())pressed(i)?.clear()
  r.stage=r.driver!==null&&ps[r.driver].seat?'drive':'roam'
+ const released=stepCitizens(r,dt)
+ delete r.approach
+ if(released){
+  stageCoupe(r,Math.max(33,Math.min(c.s-7,214)),c.s>125?-1:1)
+  r.released=r.t
+  for(const p of ps)if(p.seat)Object.assign(p,{x:c.x,s:c.s,a:c.a})
+ }
  const finished=advanceTake(r,dt)
- if(finished||tow||r.breach?.t===r.t||c.water?.t===r.t||c.hit?.time===r.t&&c.hit.speed>2)save()
+ if(earned||released||finished||tow||r.breach?.t===r.t||c.water?.t===r.t||c.hit?.time===r.t&&c.hit.speed>2)save()
  roamHints(r)
 }
 
@@ -596,6 +631,8 @@ function start(r){
  if(r.roam){
   park(r.ride,52,1)
   r.patrol=parkedUnit(0)
+  Object.assign(r,{challenge:null,objects:null,bursts:[],response:null,citizens:null,handCue:null})
+  setupObjects(r);ensureCitizens(r)
   for(const b of r.bots)b.hp=0
   const {x,s,a}=r.ride
   r.occupant={state:'seated',t:0,x,s,a}
@@ -622,7 +659,7 @@ function step(r){
  r.t+=dt
  for(const [i,p] of ps.entries()){
   const tap=actions.get(r.keys[i])?.delete('j')
-  if(p.seat||p.board||p.down>0||p.ai)p.jump=0
+  if(p.seat||p.board||p.down>0||p.ai||p.touch||p.slide)p.jump=0
   else if(p.jump)p.jump=p.jump+dt/.8>=1-1e-8?0:p.jump+dt/.8
   else p.jump=tap?dt/.8:0
  }
@@ -776,7 +813,7 @@ function connect(ws){
     if(heldRun!==r.run){heldRun=r.run;held=''}
     if(r.roam||k.includes('j')){
      if(!actions.has(token))actions.set(token,new Set())
-     for(const key of r.roam?['e','r','j','2']:['j'])if(k.includes(key)&&!held.includes(key))actions.get(token).add(key)
+     for(const key of r.roam?['e','r','j','2','1','n','f','b','t','x']:['j'])if(k.includes(key)&&!held.includes(key))actions.get(token).add(key)
     }
     // A render hitch can expire movement, but only an explicit release rearms a tap.
     held=k
@@ -785,6 +822,11 @@ function connect(ws){
     if(Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))
      inputs.set(token,{vector:v.map(x=>clamp(x,1)),includes:key=>k.includes(key)})
     else inputs.set(token,k)
+    if(r.roam&&Number.isFinite(m.look)){
+     const input=inputs.get(token)
+     const look=clamp(m.look,Math.PI)
+     inputs.set(token,{vector:direction(input),look,includes:key=>k.includes(key)})
+    }
    }
   }
   if(m.replay&&['lost','won'].includes(r.stage)){r.players[i].ready=true;if(r.players.every(p=>p.ai||p.ready)){start(r);save()}}

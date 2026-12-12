@@ -1,3 +1,6 @@
+import {setupCast} from './cast.js'
+import {setupFixtures} from './fixtures.js'
+import {setupBursts} from './bursts.js'
 import {stageRoute} from './set-pieces.js'
 import {setupPlunge,displacement} from './plunge.js'
 import {finishFleet,setupFleetImpact} from './fleet.js'
@@ -297,6 +300,10 @@ export async function init(read,me,{capture=false}={}){
  }
  let bodyPitch=0,bodyRoll=0,previousFloor=0
  const boarding=setupBoarding({scene,people,car,low,models,npcModel})
+ const cast=setupCast({scene,models,people,low,shade})
+ const objects=setupFixtures({scene,low})
+ const bursts=setupBursts({scene,low,cam,people})
+ const wrists=people.map(()=>new T.Vector3())
  const focusPoint=new T.Vector3(),lookPoint=new T.Vector3(),doorPoint=new T.Vector3()
  let boardingLast=false,seatBlend=0
  const hoops=gates.map(([s,x])=>{
@@ -308,7 +315,7 @@ export async function init(read,me,{capture=false}={}){
   return a
  })
  const markers=document.getElementById('markers')
- const labels=Array.from({length:5},()=>markers.appendChild(document.createElement('span')))
+ const labels=Array.from({length:10},()=>markers.appendChild(document.createElement('span')))
  function label(i,point,text,color){
   const el=labels[i],v=point.clone().project(cam)
   el.hidden=v.z>1||v.z< -1
@@ -383,7 +390,8 @@ export async function init(read,me,{capture=false}={}){
    people[i].neckTurn=i===me?orbit.head:0
    if(people[i].neckTurn)people[i].head.rotateY(orbit.head)
    pads[i].visible=stage==='vault';pads[i].material=mat(p.pad?white:colors[i],false)
-   const beam=beams[i];beam.visible=!!p.fire&&r.t-p.fire<.14
+   wrists[i].copy(wrist);wrists[i].y+=actor.ground.y-.014
+   const beam=beams[i];beam.visible=!r.roam&&!!p.fire&&r.t-p.fire<.14
    if(beam.visible){
     const from=wrist.clone(),to=drones[p.target].position
     beam.position.copy(from).lerp(to,.5);beam.scale.y=from.distanceTo(to);beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),to.clone().sub(from).normalize())
@@ -409,7 +417,7 @@ export async function init(read,me,{capture=false}={}){
   streetLight.update(car,angle,(c.accel||0)<-4)
   vehicle.rotation.order='YXZ';vehicle.rotation.y=(sail?0:Math.PI)-angle
   bodyRoll=smooth(bodyRoll,limit(sail?(c.yaw||0)*speed*-.29:c.roll||0,-.24,.24),8,dt)
-  bodyPitch=smooth(bodyPitch,drive?(c.pitch||0):0,10,dt)
+  bodyPitch=smooth(bodyPitch,(drive||floating)?(c.pitch||0):0,10,dt)
   vehicle.rotation.z=bodyRoll
   car.rotation.x=bodyPitch
   const floorY=!floating&&(r.roam||drive)?suspension(angle):0
@@ -492,6 +500,9 @@ export async function init(read,me,{capture=false}={}){
   if(!sail&&!car.userData.impactCabin&&!r.players.some(p=>p.board?.t>0))people.forEach(({body},i)=>{
    if(r.players[i].seat)body.visible=false
   })
+  cast(r,dt,me)
+  if(r.bursts?.length)people.forEach((actor,i)=>actor.pose.wrist(wrists[i]))
+  objects(r,dt,me)
   foot.forEach((o,i)=>{
    const p=r.players[i],b=people[i].body
    o.visible=b.visible&&!p.seat&&!sail
@@ -568,6 +579,7 @@ export async function init(read,me,{capture=false}={}){
   keyLight.position.copy(center).add(v3.set(3,4,-4))
   keyLight.target.position.copy(center)
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
+  bursts(r,dt,me,wrists)
   positionSun(center)
   labels.forEach(l=>l.hidden=true)
   if(!ride&&!close&&!transition&&view!==3){
@@ -577,7 +589,14 @@ export async function init(read,me,{capture=false}={}){
     const dist=Math.hypot(x-r.players[me].x,-7-r.players[me].s)
     label(2+i,new T.Vector3(x,1.65,7),dist<=2?(r.entry.release?'RELEASE ':'HOLD ')+(document.body.classList.contains('controller')?'△':matchMedia('(pointer:coarse)').matches?'UNLOCK':'E'):(i?'ATRIUM':'GALLERY')+' · '+Math.ceil(dist)+' m',i?'#68ffeb':'#ff937c')
    }
-   if(r.roam){
+   if(r.roam&&r.challenge?.phase!=='active'){
+    const coach=r.citizens?.find(p=>p.role==='coach')
+    const f=[...(r.objects||[]),coach]
+    for(const [n,o] of f.entries())if(o&&Math.hypot(o.x-self.x,o.s-self.s)<11){
+     const name=({cart:'CART',cooler:'COOLER',door:'KIOSK',coach:'SPARRING'})[o.kind||o.role]
+     const here=self.near===(o.kind||o.role)
+     label(5+n,new T.Vector3(o.x,surfaceHeight(o.x,o.s)+(n>=2?2.18:1.35),-o.s),name+(here?(document.body.classList.contains('controller')?'  ○':'  X'):''),here?'#ffe176':'#b8f6ee')
+    }
     const prompt=document.body.classList.contains('controller')?'△':matchMedia('(pointer:coarse)').matches?'TAP':'E'
     const action=r.occupant?.state==='seated'?'TAKE WHEEL':r.driver!=null?'RIDE ALONG':'ENTER'
     label(4,car.position.clone().add(new T.Vector3(0,2,0)),self.canEnter?action+'  ·  '+prompt:'COUPE','#ffdd55')

@@ -1,3 +1,4 @@
+import {encounterUI} from './encounter-ui.js'
 import {towSeconds} from './immersion.js'
 import {garagePanel,breakdown} from './pit.js'
 import {marks,names,ready,zone} from './relay.js'
@@ -114,7 +115,8 @@ function control(){
   lastHeading=a
   vector=[x*Math.cos(a)+s*Math.sin(a),s*Math.cos(a)-x*Math.sin(a)].map(v=>Math.round(v*1000/length)/1000)
  }
- send({k:[...held].join(''),vector,run:state?.run})
+ const look=world?.heading||0
+ send({k:[...held].join(''),vector,run:state?.run,look:Math.atan2(Math.sin(look),Math.cos(look))})
  lastPacket=performance.now()
 }
 function resetControls(clearKeys=true){
@@ -129,8 +131,9 @@ const pit=garagePanel(()=>state,()=>me,send,resetControls)
 function key(e,on){
  if($('garage').open)return
  if($('districtMap').open||$('guide').open||!state||state.stage==='lobby'||e.repeat||!$('veil').hidden)return
- const k=e.key===' '?'f':e.key.toLowerCase()
- if(!/^[wasdefj12r]$/.test(k))return
+ const k=e.key===' '?'f':e.key==='Shift'?'q':e.code==='Digit1'?'1':e.code==='Digit2'?'2':e.key.toLowerCase()
+ if(k==='q'&&e.key!=='Shift')return
+ if(!/^[wasdefj12rqnbtx]$/.test(k))return
  e.preventDefault()
  if(on)keys.add(k);else keys.delete(k)
  control()
@@ -429,12 +432,16 @@ function render(){
   }else if(r.towed!=null&&r.t-r.towed<2.8){
    set('flash','Back on land  ·  Free tow')
    if(pilot)set('hint',pad?'L3 · Garage and repairs':'G · Garage and repairs')
-  }else if(c.hit&&r.t-c.hit.time<1.6&&c.hit.speed>=2&&ride){
+  }else if(c.hit&&r.t-c.hit.time<1.6&&c.hit.speed>=2&&ride&&r.job?.status!=='rolling'&&
+     (c.hit.other==='patrol'||c.hit.other?.startsWith('parked:'))){
    const unit=c.hit.other==='patrol'?r.patrol:r.parked?.[c.hit.other.split(':')[1]]
    const pct=v=>Math.round(100*Math.max(0,...Object.values(v?.damage||{})))
-   set('flash',(unit===r.patrol?'Patrol':'Parked car')+' '+pct(unit)+'%   /   Coupe '+pct(c)+'%')
-   set('hint','Worst panel damage  ·  '+(pad?'L3':'G')+' for repairs at rest')
+   if(unit){
+    set('flash',(unit===r.patrol?'Patrol':'Parked car')+' '+pct(unit)+'%   /   Coupe '+pct(c)+'%')
+    set('hint','Worst panel damage  ·  '+(pad?'L3':'G')+' for repairs at rest')
+   }
   }
+  encounterUI(r,p,pad)
   return
  }
  $('action').dataset.k='f'

@@ -1,8 +1,9 @@
 // Keep the Web Gamepad API private to the page. No hardware names or serials.
 export function controller(state,seat,change){
  const $=id=>document.getElementById(id),guide=$('guide'),menu=$('mapping')
- const names=['Cross · jump / boost','Circle · back','Square · recharge / straighten','Triangle · use','L1 · Pulse','R1 · Surge / Last Light','L2 · brake','R2 · gas / band','Share · map','Options · guide','L3 · garage','R3 · view','Up · portrait / rear view','Down · map','Left · zoom in','Right · zoom out',null,'Touchpad · map','Run right','Run down','Look right','Look down']
+ const names=['Cross · jump / boost','Circle · reach / orb with L2 / back','Square · recharge / straighten','Triangle · use','L1 · Pulse','R1 · Scatter / Surge / Last Light','L2 · aim / brake','R2 · gas / band','Share · map','Options · guide','L3 · garage','R3 · view / L2 next','Up · portrait / L2 Circuit','Down · map','Left · zoom in','Right · zoom out',null,'Touchpad · map','Run right','Run down','Look right','Look down']
  names.forEach((name,i)=>{if(name)menu.add(new Option(name,i))})
+ let circle=''
  let rest=[],layout='',hat='',centers=[],active,previous=[],raw=[],saved={},defaults=[],profile='',learn=false,neutral=[],lastTime=0,lastUI=0
  const block=new Set(),activity=new Map()
  const set=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -26,7 +27,7 @@ export function controller(state,seat,change){
  }
  $('restore').onclick=()=>{if(active){saved={};centers=[];save()}}
  guide.addEventListener('close',()=>{cancel();$('binding').open=false})
- function clear(){previous=[];raw=[];block.clear();change('')}
+ function clear(){circle='';previous=[];raw=[];block.clear();change('')}
  addEventListener('blur',clear)
  function poll(){
   const now=performance.now(),dt=Math.min(.07,(now-lastTime)/1000);lastTime=now
@@ -172,8 +173,12 @@ export function controller(state,seat,change){
    if(down(4))keys+='1'
    if(down(5))keys+='2'
    if(down(3))keys+='e'
-   if(edge(11))$('camera').click()
-   if(edge(12))$('portrait').click()
+   const foot=r.roam&&!ride,aim=foot&&down(6)
+   if(aim)keys+='q'
+   if(edge(1))circle=foot?(aim?'b':'x'):''
+   if(foot&&down(1))keys+=circle
+   if(edge(11)){if(aim)keys+='t';else $('camera').click()}
+   if(edge(12)){if(aim)keys+='n';else $('portrait').click()}
    const turn=a=>Math.sign(a)*Math.pow(Math.max(0,(Math.abs(a)-.14)/.86),1.45)*dt*2.85
    const u=turn(stick(20)),v=turn(stick(21))
    if(u||v)dispatchEvent(new CustomEvent('padlook',{detail:[u,v]}))

@@ -9,7 +9,7 @@
  <link rel="apple-touch-icon" href="/icon-192.png">
  <link rel="manifest" href="/app.webmanifest">
  <link rel="icon" type="image/svg+xml" href="/icon.svg">
- <link rel="stylesheet" href="/style.css?v=1.1.0">
+ <link rel="stylesheet" href="/style.css?v=1.2.0">
  <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 </head>
 <body>
@@ -65,6 +65,11 @@
     <tr><td>Map / select</td><td>M / ← →</td><td>Touchpad click, Share or ↓ / ← →</td></tr>
     <tr><td>Unlock / enter</td><td>E</td><td>Triangle</td></tr>
     <tr><td>Move / steer</td><td>WASD</td><td>Left stick</td></tr>
+    <tr><td>Push / spar / door</td><td>X</td><td>Circle</td></tr>
+    <tr><td>Neon Circuit on / off</td><td>N</td><td>L2 + D-pad ↑</td></tr>
+    <tr><td>Aim / next beacon</td><td>Shift / T</td><td>L2 / L2 + R3</td></tr>
+    <tr><td>Street pulse / scatter</td><td>1 / 2</td><td>L1 / R1</td></tr>
+    <tr><td>Throw energy orb</td><td>B</td><td>L2 + Circle</td></tr>
     <tr><td>Jump on foot</td><td>J</td><td>Cross</td></tr>
     <tr><td>Orbit</td><td>Drag / arrows</td><td>Right stick</td></tr>
     <tr><td>Zoom</td><td>Scroll / + −</td><td>D-pad ← / →</td></tr>
@@ -88,6 +93,9 @@
   <small>LAST LIGHT &nbsp; / &nbsp; OPTIONAL STREET JOB</small>
   <p>Get everyone into the stopped coupe. Press 2 or R1, or tap Last Light to stage a fresh car at Ocean Court. Bring Mara’s last film reel to the pier in 45 seconds. Hold gas to follow the bends. Steering overrides the assist. Drive through both gold arches. A movie police cruiser follows you after the first. Use V or D-pad up to look back and again to return.</p>
   <p>Brake inside the gold zone at Pier Cinema. Each player earns 400 CR plus up to 800 CR for an undamaged car. Leaving the coupe or timing out ends the take unpaid. Stop and press 2 or R1 for another take. Earn CR through gameplay only. This browser remembers your balance on this host. A second simultaneous player using the same wallet plays as a room guest. CR have no cash value.</p>
+  <p>Face the cooler, cart, kiosk door or west sidewalk coach and step within arm’s reach. Tap X or Circle once. Back away to avoid the coach’s reply. Pedestrians and teammates are never targets.</p>
+  <p>On foot, start Neon Circuit for free. Aim toward a beacon, hold F or R2 to project, and recharge with R or Square. Move or jump to avoid the return wave. Clear three beacons in 48 seconds. Each player who lands a hit earns 250 CR. Get up automatically after three seconds. N or L2 + ↑ ends or restarts the drill.</p>
+  <p>A hard collision with the patrol car can trigger a traffic stop in Free Roam. Brake near the cruiser, release the pedal when stopped and wait for the officer. A brief detention ends automatically without spending credits.</p>
   <p>G or L3 opens the garage. Park to repair dents, choose a wristband finish or refill energy on a heist. Use ↑ / ↓ and Enter or Cross to select. Circle or Esc closes. Free recharging and new runs are always available. Timers keep running.</p>
   <small>FREE ROAM</small>
   <p>Run to the red coupe. Press E or Triangle at the door to take the wheel. In Co-op Roam the first player drives. The other can ride along when the car stops. Use M or D-pad down to locate the car. On foot, cycle C or R3 to the fourth view for the beach. Move to return.</p>
@@ -159,6 +167,11 @@
   <div id="touch">
    <div id="stick" aria-label="Movement pad"><i></i></div>
    <div id="actions">
+    <button id="circuit" data-k="n" hidden>Neon Circuit</button>
+    <button id="hands" data-k="x" hidden>Reach</button>
+    <button id="orb" data-k="b" hidden>Orb</button>
+    <button id="cycle" data-k="t" hidden>Target</button>
+    <button id="project" data-k="f" hidden>Pulse</button>
     <button id="jump" data-k="j" hidden>Jump</button>
     <button id="mode" data-k="2">Surge</button>
     <button id="charge" data-k="r">Refill</button>
@@ -178,6 +191,6 @@
    <button id="leave">Leave for street</button>
   </section>
  </div>
- <script type="module" src="/game.js?v=1.1.0"></script>
+ <script type="module" src="/game.js?v=1.2.0"></script>
 </body>
 </html>

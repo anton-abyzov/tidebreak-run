@@ -1,3 +1,4 @@
+import {burstSound} from './bursts.js'
 // Two original 8-bar loops, synthesized from scratch. Schedule sample-accurate
 // repeats on the audio clock, with a short fade between room changes.
 export function renderLoop(ctx,roam){
@@ -122,7 +123,7 @@ export function createSound(ctx){
  }
  // Play the contact once per room event. A short metal scrape follows
  // the body thump. Water uses a longer roar and silences the motor.
- let eventTime=-1
+ let lastBurst=0,handTime=-1,eventTime=-1
  function transient(hz,duration,volume,end){
   if(!noise||volume<.001)return
   const at=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),level=ctx.createGain()
@@ -138,13 +139,29 @@ export function createSound(ctx){
  function update(r,seat=0){
   if(enabled)music.update(r)
   const boat=r.stage==='sail',c=r.ride,active=boat||r.stage==='drive'
-  if(r.run!==run){run=r.run;gate=r.gate;lastImpact=0;lastContact=-1;eventTime=-1}
+  if(r.run!==run){run=r.run;gate=r.gate;lastImpact=0;lastContact=-1;eventTime=-1;lastBurst=0;handTime=-1}
   if(r.gate>gate&&enabled&&!r.paused){
    const note=523.25*2**((r.gate-1)/12)
    tone(note,.17,'sine',.048)
    tone(note*1.5,.23,'sine',.036,.07)
   }
   gate=r.gate
+  if(r.roam&&enabled&&!r.paused){
+   const self=r.players[seat]
+   for(const e of r.bursts||[])if(e.id>lastBurst){
+    lastBurst=e.id
+    if(r.t-e.t<.32)burstSound(ctx,master,e,1/(1+Math.hypot(self.x-e.x,self.s-e.s)/14))
+   }
+   // A single host tick can contain contacts from both seats and the coach.
+   let heard=handTime
+   for(const actor of [...r.players,...(r.citizens||[])]){
+    const h=actor?.touch
+    if(!(h?.contactAt>handTime))continue
+    heard=Math.max(heard,h.contactAt)
+    if(r.t-h.contactAt<.25)tone(({door:118,cart:143,cooler:194,coach:83})[h.target]||83,.19,'triangle',.048,0,51)
+   }
+   handTime=heard
+  }
   if(!enabled||!active||r.paused){stopMotor();return}
   if(motor?.boat!==boat){stopMotor();start(boat)}
   const t=ctx.currentTime,speed=Math.min(1,Math.abs(c.v)/36),boost=c.boost?1:0

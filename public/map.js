@@ -43,6 +43,7 @@ function chart(){
  <g class="landLabels"><text x="21" y="468">Tide Bank</text><text x="18" y="360">Ocean Drive</text><text x="18" y="255">Marina</text></g>
  <g fill="#122d38" stroke="#fff1d8" stroke-width="2"><rect x="175" y="453" width="18" height="19" rx="3"/><path d="M173.5 222.5V232H194.5V222.5" fill="none" stroke-width="3.6"/></g>
  <g id="relayMarks" style="display:none">${marks.map((station,i)=>'<g transform="translate('+xy(lane(station),station)+')"><circle r="6" id="mark'+i+'" fill="#ffdb89"/><text x="21" y="4">'+names[i]+'</text></g>').join('')}</g>
+ <g id="streetPlaces" style="display:none"><g id="coachPin"><circle fill="#ffdc6f" r="3"/><text text-anchor="end" x="-12" y="4">Sparring</text></g><g id="kioskPin"><circle fill="#93ffe7" r="3"/><text x="13" y="4">Kiosk</text></g></g>
  <circle id="mapPatrol" style="display:none" r="5" fill="#2d56c8" stroke="#ff776d" stroke-width="3"/>
  <circle id="mapTarget" r="11" fill="none" stroke="#ffd96d" stroke-width="3"/>
  <circle id="mapPartner" r="5" fill="#ffd56b" stroke="#0f2a38" stroke-width="2"/>
@@ -100,6 +101,11 @@ export function installMap(read,seat,reset){
   const ride=r.roam?p.seat:['drive','sail','won'].includes(r.stage),position=ride?r.ride:p
   const loc=(node,o)=>$(node).setAttribute('transform','translate('+xy(o.x,o.s)+') rotate('+(o.a||0)*180/Math.PI+')')
   loc('mapMe',position)
+  const kiosk=r.objects?.find(o=>o.kind==='door'),coach=r.citizens?.find(o=>o.role==='coach')
+  $('streetPlaces').style.display=r.roam&&!ride&&kiosk&&coach?'':'none'
+  if(coach&&kiosk){
+   loc('coachPin',{x:coach.x,s:coach.s});loc('kioskPin',{x:kiosk.x,s:kiosk.s})
+  }
   const other=r.players[1-seat()]
   $('mapPartner').style.display=!other||other.ai&&r.roam||ride&&(!r.roam||other.seat)?'none':''
   document.querySelector('.legend span').hidden=!!(r.solo&&r.roam)
@@ -138,6 +144,7 @@ export function installMap(read,seat,reset){
    $('roadPath').style.opacity='1'
   }else if(r.roam&&ride)text('mapGoal','Stop with everyone aboard. '+(pad?'R1':touch?'Tap Last Light':'Press 2')+' starts a 45-second film delivery. Up to 1,200 CR each.')
 
+  if(r.roam&&!ride&&coach)text('mapGoal','Spar with the coach on the west sidewalk. Swing the kiosk door on the east. '+(pad?'Circle':'X')+' within reach.')
   $('routeProgress').value=r.roam?(position.s-24)/202:entry?.1*(e.progress||0):r.stage==='vault'?.1+r.sync*.12:r.stage==='exit'?.23:r.stage==='drive'?.28+.32*(position.s-26)/200:.6+.1*r.gate
  }
  return {update,close:()=>{if(panel.open)close()}}

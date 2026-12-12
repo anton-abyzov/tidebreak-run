@@ -1,4 +1,20 @@
 import * as T from 'three'
+import {clone} from 'three/addons/utils/SkeletonUtils.js'
+
+// Preserve the two neutral skeletons before pose pivots and equipment are
+// attached. The crowd shares immutable skin and facial morph buffers.
+const templates=new WeakMap()
+export function castRunner(model,index,variation){
+ const source=templates.get(model)
+ const scene=clone(source||model.scene)
+ scene.traverse(m=>{
+  if(!m.isMesh)return
+  m.material=m.material.clone()
+  // The iris is animated through UVs, which cannot be shared by two faces.
+  if(m.material.name==='Cornea'||!source)m.geometry=m.geometry.clone()
+ })
+ return createRunner({scene,animations:model.animations},index,{shared:!!source,variation})
+}
 
 // Three independent relative shapes in the same bind pose as the face.
 // The brow mesh follows the forehead, lashes follow the lid margins and
@@ -177,7 +193,7 @@ function gloveShapes(mesh){
  mesh.updateMorphTargets()
 }
 
-export function createRunner(model,index){
+export function createRunner(model,index,crowd){
  const body=model.scene,mixer=new T.AnimationMixer(body)
  const [idle,run]=['Idle','Run'].map(n=>mixer.clipAction(T.AnimationClip.findByName(model.animations,n)).play())
  run.weight=0
@@ -187,7 +203,7 @@ export function createRunner(model,index){
   if(!m.isMesh)return
   const mat=m.material
   if(mat.map)mat.map.anisotropy=4
-  if(['Complexion','Lashes','Brows'].includes(mat.name))face.push(expressions(m,index))
+  if(['Complexion','Lashes','Brows'].includes(mat.name))face.push(crowd?.shared?m.morphTargetInfluences:expressions(m,index))
   if(mat.name==='Cornea'){
    // The brown iris islands share UV orientation. Shift them together
    // during a saccade, keeping the transparent cornea patch fixed.
@@ -205,7 +221,7 @@ export function createRunner(model,index){
   }
   if(mat.name==='Complexion')complexion(mat)
   if(mat.name==='Material_0'){
-   gloveShapes(m)
+   if(!crowd?.shared)gloveShapes(m)
    mat.roughness=1
    mat.metalness=0
    mat.envMapIntensity=.66
@@ -216,7 +232,11 @@ export function createRunner(model,index){
    if(mat.name!=='Hair')m.castShadow=false
   }
  })
- let next=2.1+index*1.65,cycle=0,elapsed=0
+ if(!crowd&&!templates.has(model))templates.set(model,clone(body))
+ const seed=crowd?.variation||0
+ idle.time=(seed*.637)%idle.getClip().duration
+ run.time=(seed*.079)%run.getClip().duration
+ let next=2.1+index*1.65,cycle=0,elapsed=(seed*.47)%2
  let expression=.15,tension=0,attention=0,shift=.6+index*.31,focus=0,dx=0,dy=0,x=0,y=0
  const gait=body.userData.gait={speed:0,phase:0,weight:0,stride:0}
  let lastX,lastZ
@@ -226,7 +246,13 @@ export function createRunner(model,index){
   // A slow stick, a stop against a wall and a sprint now have distinct strides.
   if(Number.isFinite(p?.x)){
    const {x,z}=body.position
-   const travel=lastX===undefined?0:Math.hypot(x-lastX,z-lastZ)
+   const mx=x-(lastX??x),mz=z-(lastZ??z)
+   const travel=Math.hypot(mx,mz)
+   if(p.aim&&travel>.0001){
+    const cs=Math.cos(body.rotation.y),sn=Math.sin(body.rotation.y)
+    gait.side=T.MathUtils.damp(gait.side||0,(mx*cs-mz*sn)/travel,19,dt)
+    gait.forward=T.MathUtils.damp(gait.forward??1,(mx*sn+mz*cs)/travel,19,dt)
+   }else{gait.side=0;gait.forward=1}
    lastX=x;lastZ=z
    const foot=!p.seat&&!p.down&&!(p.board?.t>0)
    const speed=foot&&travel<1.6&&dt>0?Math.min(7,travel/dt):0
@@ -285,5 +311,24 @@ export function createRunner(model,index){
    influence[2]=attention
   }
  }
- return {body,mixer,run,idle,update}
+ // Facial layers are applied after the underlying blink and breath cycle.
+ // Leave those baseline values intact so a discarded network event cannot
+ // freeze a squint or a surprised expression on a shared actor.
+ let eyesX=0,eyesY=0,alarm=0,strain=0,flinch=0
+ function emote(dt,look,nod,alert,stress,blink){
+  const damp=T.MathUtils.damp
+  alarm=damp(alarm,alert,alert>alarm?19:5,dt)
+  strain=damp(strain,stress,stress>strain?17:6,dt)
+  flinch=damp(flinch,blink,blink>flinch?32:12,dt)
+  const u=damp(eyesX,.031*look,20,dt),v=damp(eyesY,-.017*nod,18,dt)
+  if(Math.abs(u)+Math.abs(v)+Math.abs(eyesX)+Math.abs(eyesY)>.0001)
+   gaze?.(T.MathUtils.clamp(dx+u,-.041,.041),T.MathUtils.clamp(dy+v,-.023,.023))
+  eyesX=u;eyesY=v
+  for(const w of face){
+   w[0]=Math.max(flinch,w[0]*(1-.51*alarm))
+   w[1]=Math.max(w[1],strain)
+   w[2]=Math.max(w[2],alarm)
+  }
+ }
+ return {body,mixer,run,idle,update,emote}
 }
