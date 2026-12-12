@@ -1,3 +1,4 @@
+import {towSeconds} from './immersion.js'
 import {garagePanel,breakdown} from './pit.js'
 import {marks,names,ready,zone} from './relay.js'
 import {installMap} from './map.js'
@@ -326,7 +327,7 @@ function streetJob(r,p,pad,pilot){
  if(!active){
   if(latest){
    set('phase','LAST LIGHT   /   '+(j.status==='cut'?'CUT!':'TAKE ENDED'))
-   set('task',j.paid?'+'+money(j.paid)+'   ·   '+balance+' total':j.status==='late'?'Out of time  ·  No payout':'Crew left  ·  No payout')
+   set('task',j.paid?'+'+money(j.paid)+'   ·   '+balance+' total':j.status==='submerged'?'Splashdown  ·  No payout':j.status==='late'?'Out of time  ·  No payout':'Crew left  ·  No payout')
    set('hint',p.result?breakdown(p):j.paid?'Mara  /  Roll the credits. Patrol clear.':'Stop together in the coupe to retry')
   }else if(p.seat){
    set('phase',(r.solo?'FREE ROAM':'CO-OP ROAM')+'   /   '+balance)
@@ -401,7 +402,7 @@ function render(){
   const walking=pad?'Left stick run · Right look · ↓ map · Options help':'WASD run · Drag look · M map · H modes'
   const marina=(ride?r.ride:p).s>204
   set('hint',marina&&r.job?.status!=='rolling'?
-   ride?'Marina · Park here and walk onto the docks':p.s>225?'Pier walk · Return along the decking':'Follow either sidewalk to the pier':
+   ride?r.breach?'Open slip · Stop here to walk the docks':'Amber rail · 45 km/h straight on to break through':p.s>225?'Pier walk · Return along the decking':'Follow either sidewalk to the pier':
    ride?driving:walking)
   const damage=Object.entries(r.ride.damage||{}).sort((a,b)=>b[1]-a[1])[0]
   const dent=damage?.[1]>.02?({fl:'Front left',fr:'Front right',rl:'Rear left',rr:'Rear right'})[damage[0]]+'  ·  '+Math.round(damage[1]*100)+'% damage':''
@@ -414,7 +415,27 @@ function render(){
   $('action').hidden=!!board||(ride?!canExit:!canEnter)
   $('action').dataset.k='e';set('action',action)
   stick.hidden=!!board||ride&&!pilot;stick.dataset.steer=ride?'yes':'no'
-  set('flash','');$('phase').classList.remove('urgent');streetJob(r,p,pad,pilot);return
+  set('flash','');$('phase').classList.remove('urgent');streetJob(r,p,pad,pilot)
+  const c=r.ride,w=c.water
+  if(w){
+   const left=Math.max(1,Math.ceil(towSeconds-(r.t-w.t)))
+   set('phase','MARINA   /   '+money(p.bank))
+   set('task','Free tow in '+left+' s')
+   set('hint',pilot?(pad?'□ Tow now':'R · Tow now')+'   /   Damage stays until repaired':ride?'Your driver can call the tow':'The coupe will return to Ocean Drive')
+   set('gear',dent||'Recovery in progress')
+   set('charge','Tow now')
+   $('gas').hidden=$('brake').hidden=$('job').hidden=true
+   if(ride)stick.hidden=true
+  }else if(r.towed!=null&&r.t-r.towed<2.8){
+   set('flash','Back on land  ·  Free tow')
+   if(pilot)set('hint',pad?'L3 · Garage and repairs':'G · Garage and repairs')
+  }else if(c.hit&&r.t-c.hit.time<1.6&&c.hit.speed>=2&&ride){
+   const unit=c.hit.other==='patrol'?r.patrol:r.parked?.[c.hit.other.split(':')[1]]
+   const pct=v=>Math.round(100*Math.max(0,...Object.values(v?.damage||{})))
+   set('flash',(unit===r.patrol?'Patrol':'Parked car')+' '+pct(unit)+'%   /   Coupe '+pct(c)+'%')
+   set('hint','Worst panel damage  ·  '+(pad?'L3':'G')+' for repairs at rest')
+  }
+  return
  }
  $('action').dataset.k='f'
  const left=Math.ceil(150-r.t),bots=r.bots.filter(b=>b.hp).length

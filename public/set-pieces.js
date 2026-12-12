@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {marks,names,point,zone} from './relay.js'
+import {surfaceHeight} from './curbs.js'
 
 // Lightweight film-set gantries. A transparent background keeps the road and
 // architecture visible through the arch. Both clients use host station metres.
@@ -52,14 +53,14 @@ export function stageRoute(scene,patrol,shade){
    const da=Math.atan2(Math.sin(u.a-previousHeading),Math.cos(u.a-previousHeading))
    previousHeading=moving?previousHeading+k*da:u.a
    previousRun=r.run
-   patrol.rotation.y=Math.PI-previousHeading
-   unitShadow.position.set(patrol.position.x,.026,patrol.position.z)
+   patrol.rotation.set(0,Math.PI-previousHeading,0,'YXZ')
+   unitShadow.position.set(patrol.position.x,.026+surfaceHeight(patrol.position.x,-patrol.position.z),patrol.position.z)
    unitShadow.rotation.z=-previousHeading
    const travel=moving?dx*Math.sin(previousHeading)-dz*Math.cos(previousHeading):0
    for(const [i,w] of wheels.entries())if(w){
     w.rotation.order='YXZ'
-    w.rotation.x+=travel/.395
-    if(i<2)w.rotation.y=(w.rotation.y+(Math.max(-.38,Math.min(.38,-da*1.8))-w.rotation.y)*k)
+    w.rotation.x+=travel/(i<2?.382:.402)
+    if(i<2)w.rotation.y=(w.rotation.y+(Math.max(-.38,Math.min(.38,-da*1.8-(u.yaw||0)*.074))-w.rotation.y)*k)
    }
   }
   patrol.visible=unitShadow.visible=on

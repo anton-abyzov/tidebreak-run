@@ -253,10 +253,18 @@ export function setupBoarding({scene,people,car,low,npcModel}){
   motion.bank=T.MathUtils.damp(motion.bank,corner,7.8,dt)
   motion.brake=T.MathUtils.damp(motion.brake,braking,10.4,dt)
   motion.look=T.MathUtils.damp(motion.look,steer*seat,13,dt)
-  const lean=.412*pulse(t,0,.12,.29,.426)+.145*duck+.405*stretch+.086*motion.brake
-  const bank=side*(.204*duck-.468*stretch)-.112*motion.bank
-  const nod=.251*grip+.16*step+.12*stretch-.055*motion.brake
-  const look=side*(.43*load+.185*duck+.47*interior)-.14*motion.look
+  // The belt arrests the chest first. The head follows, then settles
+  // through a smaller return. Both seats use the same contact direction.
+  const hit=r.ride.hit,age=hit?r.t-hit.time:Infinity
+  const impulse=age>=0&&age<1?Math.min(1,hit.impulse/((r.ride.mass||1510)*8))*seat:0
+  const loadBelt=impulse?impulse*Math.sin(age*16)*Math.exp(-5.9*age):0
+  const headLag=impulse?impulse*Math.sin(Math.max(0,age-.043)*18)*Math.exp(-5*age):0
+  const forward=T.MathUtils.clamp(hit?.dirF??(hit?.front||0)/1.65,-1,1)
+  const lateral=T.MathUtils.clamp(hit?.dirR??(hit?.right||0)/.86,-1,1)
+  const lean=loadBelt*forward*.32+.412*pulse(t,0,.12,.29,.426)+.145*duck+.405*stretch+.086*motion.brake
+  const bank=loadBelt*lateral*.31+side*(.204*duck-.468*stretch)-.112*motion.bank
+  const nod=headLag*forward*.29+.251*grip+.16*step+.12*stretch-.055*motion.brake
+  const look=-headLag*lateral*.19+side*(.43*load+.185*duck+.47*interior)-.14*motion.look
   pose.action({seat,duck,reach:.26*grip,step,driver:side>0,side,weight:approach,
    steer,twist:side*(-.11*grip+.27*step-.138*stretch),
    rock:side*(.094*duck-.044*settle),pelvis,lean,bank,nod,look})

@@ -7,7 +7,7 @@ export const names=['Ocean Court','Coral Arcade','Pier Cinema']
 export const zone=12,limitSeconds=45
 export const point=s=>({s,x:lane(s),a:Math.atan(lane(s+.5)-lane(s-.5))})
 export function ready(r){
- return r.driver!=null&&Math.hypot(r.ride.vx,r.ride.vs)<.6&&
+ return !r.ride.water&&r.driver!=null&&Math.hypot(r.ride.vx,r.ride.vs)<.6&&
   r.players.every(p=>p&&(p.ai||p.seat&&!p.board))
 }
 export function newTake(r){
@@ -23,9 +23,9 @@ export function advanceTake(r,dt){
  const damage=totalDamage(c)
  j.prize=1200-Math.min(800,Math.round(damage*50)*10)
  const abandoned=r.players.some(p=>!p.ai&&(!p.seat||p.board))
- if(!j.left||abandoned){
-  j.status=abandoned?'stopped':'late';j.patrol=null;j.notice=r.t
-  for(const p of r.players)if(!p.ai)p.result=receipt('F',[{label:abandoned?'Left the car':'Time expired',amount:0}])
+ if(!j.left||abandoned||c.water){
+  j.status=c.water?'submerged':abandoned?'stopped':'late';j.patrol=null;j.notice=r.t
+  for(const p of r.players)if(!p.ai)p.result=receipt('F',[{label:c.water?'Water entry':abandoned?'Left the car':'Time expired',amount:0}])
   return true
  }
  if(j.index<2&&c.s>=marks[j.index]){

@@ -1,3 +1,5 @@
+import {recordHit,parkedBodies,stepTraffic} from './public/impact.js'
+import {floatCar,marinaContact} from './public/immersion.js'
 import {advancePatrol,parkedUnit,intersectsPatrol,patrolBlocksWalker} from './public/patrol.js'
 import {catalog,priceFor,unavailable,receipt,totalDamage} from './public/garage.js'
 import {duration,NPC_SECONDS} from './public/transfer.js'
@@ -40,6 +42,7 @@ const coupe=[[-1.35,.95],[0,.95],[1.35,.95]]
 const launch=[[-2.45,1.04],[-1.36,1.47],[0,1.47],[1.42,1.27],[2.5,.87],[3.3,.55]]
 const freshDamage=()=>({fl:0,fr:0,rl:0,rr:0})
 const initialRide=previous=>({
+ water:null,y:0,stun:0,hit:null,dents:previous?.dents??{},
  damage:previous?.damage??freshDamage(),broken:previous?.broken??{},braking:false,
  x:0,s:26,v:0,a:0,vx:0,vs:0,steer:0,yaw:0,slip:0,accel:0,
  wet:0,heave:0,springV:0,roll:0,pitch:0,impact:0,hitSide:0,contact:'',boost:false
@@ -49,6 +52,8 @@ function dent(c,front,right,amount){
  c.damage??=freshDamage()
  const region=(front>=0?'f':'r')+(right>=0?'r':'l')
  c.damage[region]=Math.min(1,c.damage[region]+amount)
+ c.dents??={}
+ c.dents[region]={front,right}
 }
 function strikeProps(c,time,objects=props){
  c.broken??={}
@@ -65,13 +70,14 @@ function strikeProps(c,time,objects=props){
   const mass=o.kind==='drum'?1:o.kind==='sign'?.8:.52
   const impulse=mass*Math.min(1,.22+speed/22)
   dent(c,front,right,impulse*.6)
+  recordHit(c,o.kind,time,front,right,speed,(c.mass||1510)*speed*.16*impulse,c.vx,c.vs)
   c.vx*=1-.16*impulse;c.vs*=1-.16*impulse;c.v*=1-.16*impulse
   if(impulse>c.impact){c.impact=impulse;c.hitSide=right>=0?1:-1;c.contact=o.kind}
  }
 }
-function contact(c,nx,ns,depth,kind,side,offset,boat=false){
+function contact(time,c,nx,ns,depth,kind,side,offset,boat=false){
  c.x+=depth*nx;c.s+=depth*ns
- const normal=c.vx*nx+c.vs*ns
+ const beforeX=c.vx,beforeS=c.vs,normal=c.vx*nx+c.vs*ns
  if(normal>=0)return
  // Lose the inward component, keep most tangential motion and bounce slightly.
  const rebound=kind==='buoy'?.22:.12
@@ -81,7 +87,14 @@ function contact(c,nx,ns,depth,kind,side,offset,boat=false){
  c.yaw=clamp(c.yaw*.6+nx*offset*(-normal)*.025,1.6)
  if(!boat&&(kind==='curb'||kind==='barrier')&&-normal>1.5){
   const sin=Math.sin(c.a),cos=Math.cos(c.a)
-  dent(c,offset||-(nx*sin+ns*cos),ns*sin-nx*cos,Math.min(.8,-normal/24))
+  const right=ns*sin-nx*cos,axial=-(nx*sin+ns*cos)
+  const front=offset?offset+.95*axial:2.32*axial
+  const amount=Math.min(.8,-normal/24)
+  if(Math.abs(right)<.15){
+   for(const sign of [-1,1])dent(c,front,sign*.49,amount*.5)
+  }else dent(c,front,right,amount)
+  const dx=beforeX-c.vx,ds=beforeS-c.vs
+  recordHit(c,kind,time,front,right,-normal,(c.mass||1510)*Math.hypot(dx,ds),dx,ds)
  }
  const impulse=Math.min(1,-normal/13)
  if(impulse>=c.impact){
@@ -98,18 +111,18 @@ const edges=Array.from({length:920},(_,n)=>{
  const x=lane(s),dx=lane(s+spacing)-x
  return {x,s,dx,len2:dx*dx+spacing*spacing}
 })
-function roadContact(c,offset,radius,sin,cos){
+function roadContact(c,offset,radius,sin,cos,dynamic,touch){
  const x=c.x+offset*sin,s=c.s+offset*cos,dx=x-lane(s)
  const side=Math.sign(dx),across=Math.abs(dx)
  if(across<innerCurb-radius*1.3)return
  if(across>outerRail-radius*1.3){
   const slope=lane(s+.5)-lane(s-.5),length=Math.hypot(1,slope)
   const depth=(across-outerRail)/length+radius
-  if(depth>0)contact(c,-side/length,side*slope/length,depth,'barrier',side,offset)
+  if(depth>0)touch(c,-side/length,side*slope/length,depth,'barrier',side,offset)
  }
  if(across>innerCurb){
-  if(s<25+radius)contact(c,0,1,25+radius-s,'barrier',0,offset)
-  if(s>225-radius)contact(c,0,-1,s-225+radius,'barrier',0,offset)
+  if(s<25+radius)touch(c,0,1,25+radius-s,'barrier',0,offset)
+  if(s>225-radius)touch(c,0,-1,s-225+radius,'barrier',0,offset)
  }
  if(Math.abs(across-innerCurb)<radius*1.3){
   let nearest=radius,nx=0,ns=0
@@ -121,14 +134,15 @@ function roadContact(c,offset,radius,sin,cos){
    const px=u-t*e.dx,ps=v-t*spacing,d=Math.hypot(px,ps)
    if(d<nearest){nearest=d;nx=d?px/d:-side;ns=d?ps/d:0}
   }
-  if(nearest<radius)contact(c,nx,ns,radius-nearest,'curb',side,offset)
+  if(nearest<radius)touch(c,nx,ns,radius-nearest,'curb',side,offset)
  }
  for(const f of fixtures){
+  if(dynamic&&f.kind==='car')continue
   const reach=radius+f.radius
   const ds=c.s+offset*cos-f.s
   if(Math.abs(ds)>=reach)continue
   const delta=c.x+offset*sin-f.x,d=Math.hypot(delta,ds)
-  if(d<reach)contact(c,d?delta/d:-side,d?ds/d:0,reach-d,'barrier',side,offset)
+  if(d<reach)touch(c,d?delta/d:-side,d?ds/d:0,reach-d,'barrier',side,offset)
  }
 }
 function wetWheels(c,sin,cos){
@@ -138,25 +152,26 @@ function wetWheels(c,sin,cos){
  return water/wheelOffsets.length
 }
 
-function resolveHull(c,boat,gate,roam){
+function resolveHull(c,boat,gate,roam,room){
+ const touch=(...args)=>contact(room?.t??0,...args)
  const sin=Math.sin(c.a),cos=Math.cos(c.a)
  for(const [offset,radius] of boat?launch:coupe){
-  if(!boat){roadContact(c,offset,radius,sin,cos);continue}
+  if(!boat){roadContact(c,offset,radius,sin,cos,!!room,touch);continue}
   const s=c.s+offset*cos
   const dx=c.x+offset*sin
   const side=Math.sign(dx)
   const depth=Math.abs(dx)-32+radius
-  if(depth>0)contact(c,-side,0,depth,'bank',side,offset)
+  if(depth>0)touch(c,-side,0,depth,'bank',side,offset)
   // Allow room for both outboards between the landing piers. Resolve the tips too.
   if(boat&&s<236+radius&&Math.abs(dx)>8.64-radius&&Math.abs(dx)<12.3+radius){
    const x=Math.abs(dx),ds=Math.max(0,s-236),sideX=x<10.47?-1:1
    const across=sideX<0?8.64-x:x-12.3
    if(across<0){
-    if(ds>0||s>236+across)contact(c,0,1,radius+236-s,'bank',side,offset)
-    else contact(c,sideX*side,0,radius-across,'bank',-sideX*side,offset)
+    if(ds>0||s>236+across)touch(c,0,1,radius+236-s,'bank',side,offset)
+    else touch(c,sideX*side,0,radius-across,'bank',-sideX*side,offset)
    }else{
     const d=Math.hypot(across,ds)
-    if(d<radius)contact(c,d?sideX*side*across/d:sideX*side,d?ds/d:0,radius-d,'bank',-sideX*side,offset)
+    if(d<radius)touch(c,d?sideX*side*across/d:sideX*side,d?ds/d:0,radius-d,'bank',-sideX*side,offset)
    }
   }
   if(!boat||!gate||Math.abs(s-gate[0])>radius+.66)continue
@@ -166,15 +181,23 @@ function resolveHull(c,boat,gate,roam){
    const overlap=radius+.66-distance
    if(overlap<=0)continue
    const nx=distance>1e-6?px/distance:-pole,ns=distance>1e-6?ps/distance:0
-   contact(c,nx,ns,overlap,'buoy',-Math.sign(nx)||pole,offset)
+   touch(c,nx,ns,overlap,'buoy',-Math.sign(nx)||pole,offset)
   }
  }
- if(roam&&c.s>223)contact(c,0,-1,c.s-223,'barrier',0,0)
+ if(roam&&room&&c===room.ride&&c.s>222.9)marinaContact(room,c,touch,dent)
+ else if(roam&&c.s>223)touch(c,0,-1,c.s-223,'barrier',0,0)
  const min=boat?229.6:roam?27:26
- if(c.s<min)contact(c,0,1,min-c.s,'barrier',0,0,boat)
+ if(c.s<min)touch(c,0,1,min-c.s,'barrier',0,0,boat)
 }
 
-export function moveRide(c,boat,k,boost,gate,roam=false){
+// A loose patrol or parked shell still respects the curbs and both quays.
+// Its own bay is no longer an immovable fixture.
+function constrainTraffic(b,r){
+ resolveHull(b,false,null,true,r)
+}
+export function moveRide(c,boat,k,boost,gate,roam=false,room=null){
+ const skid=Math.min(1,(c.stun||0)*3)
+ if(skid)c.stun=Math.max(0,c.stun-dt)
  const turn=direction(k)[0],gas=+k.includes('w')-k.includes('s')
  // Rooms persisted before the upgrade stored forward speed and lateral velocity only.
  c.vs??=c.v*Math.cos(c.a)
@@ -190,24 +213,25 @@ export function moveRide(c,boat,k,boost,gate,roam=false){
   const rate=(boat?1.74:1.84)/(1+speed*speed*(boat?.00053:.0007))
   const returnRate=(turn?.78:boat?1.86:2.45)*Math.abs(authority)
   const desired=c.steer*authority*rate-(roam?0:c.a*returnRate)
-  c.yaw=damp(c.yaw??0,desired,boat?9:15,h)
+  c.yaw=damp(c.yaw??0,desired*(1-skid),boat?9:15-13.7*skid,h)
   c.a=roam?c.a+c.yaw*h:clamp(c.a+c.yaw*h,1.07)
   const sin=Math.sin(c.a),cos=Math.cos(c.a)
   let u=c.vx*sin+c.vs*cos
   c.wet=boat?0:wetWheels(c,sin,cos)
   const surface=boat?1:tyreGrip(c.x,c.s)*(1-.17*c.wet)
-  const grip=boat?3.8:12*surface
+  const grip=boat?3.8:(12-10*skid)*surface
   const slip=(c.vx*cos-c.vs*sin)*Math.exp(-grip*h)
   const braking=gas*u<0,thrust=braking?(boat?12:19):gas<0?6:boost?(boat?18:19):boat?10:11
   const drag=(boat?.25:.11)+(boat?.014:.009)*Math.abs(u)
-  u+=h*(gas*thrust*(boat?1:.64+.36*surface)-drag*u)
+  u+=h*(gas*(1-.8*skid)*thrust*(boat?1:.64+.36*surface)-drag*u)
   if(!gas)u=Math.sign(u)*Math.max(0,Math.abs(u)-h*(boat?1.3:.65))
   u=Math.min(roam?20:36,Math.max(-6,u))
   c.vx=sin*u+cos*slip;c.vs=cos*u-sin*slip
   c.x+=c.vx*h;c.s+=c.vs*h
-  resolveHull(c,boat,gate,roam)
+  resolveHull(c,boat,gate,roam,room)
   c.v=c.vx*sin+c.vs*cos
   c.slip=c.vx*cos-c.vs*sin
+  if(c.water)return
  }
  c.accel=clamp((c.v-oldV)/dt,24)
  if(!boat){
@@ -221,23 +245,24 @@ function park(c,s,direction){
  const slope=lane(s+.5)-lane(s-.5)
  Object.assign(c,initialRide(c),{s,x:lane(s),a:Math.atan(slope)+(direction<0?Math.PI:0)})
 }
-function onRoad(x,s){
+function onRoad(x,s,cars){
+ if(cars.some(b=>Math.abs(s-b.s)<3.1&&patrolBlocksWalker(b,{x,s})))return false
  if(s>=dockMouth)return dockWalk(x,s)||(s<=225&&Math.abs(x)<=7.87)
  return s>=25&&Math.abs(x-lane(s))<=outerRail-.36&&
-  !fixtures.some(f=>Math.abs(s-f.s)<f.radius+.36&&Math.hypot(x-f.x,s-f.s)<f.radius+.36)
+  !fixtures.some(f=>f.kind!=='car'&&Math.abs(s-f.s)<f.radius+.36&&Math.hypot(x-f.x,s-f.s)<f.radius+.36)
 }
 function clearOfCar(x,s,c){
  return coupe.every(([offset,radius])=>
   Math.hypot(x-c.x-offset*Math.sin(c.a),s-c.s-offset*Math.cos(c.a))>=radius+.36)
 }
-function walkRoad(p,k,c){
+function walkRoad(p,k,c,cars){
  const [dx,ds]=direction(k)
  const speed=6*dt/Math.max(1,Math.hypot(dx,ds))
  const x=p.x,s=p.s
  const end=Math.abs(x)<=7.87?225:dockEnd
  const ns=Math.max(25,Math.min(end,s+ds*speed))
  const nx=lane(ns)+clamp(x+dx*speed-lane(ns),outerRail-.36)
- if(onRoad(nx,ns)&&clearOfCar(nx,ns,c)){p.x=nx;p.s=ns}
+ if(onRoad(nx,ns,cars)&&clearOfCar(nx,ns,c)){p.x=nx;p.s=ns}
  else{
   // Preserve tangential movement along a parked car. The two overlapping
   // wheel discs otherwise snag a straight walk back from an angled door.
@@ -246,10 +271,10 @@ function walkRoad(p,k,c){
   const along=(nx-c.x)*sin+(ns-c.s)*cos
   const offset=Math.sign(side)*Math.max(1.32,Math.abs(side))
   const ax=c.x+along*sin+offset*cos,as=c.s+along*cos-offset*sin
-  if(Math.abs(side)>=1.12&&Math.abs(along)<2.55&&onRoad(ax,as)&&clearOfCar(ax,as,c)){
+  if(Math.abs(side)>=1.12&&Math.abs(along)<2.55&&onRoad(ax,as,cars)&&clearOfCar(ax,as,c)){
    p.x=ax;p.s=as
-  }else if(onRoad(nx,s)&&clearOfCar(nx,s,c))p.x=nx
-  else if(onRoad(x,ns)&&clearOfCar(x,ns,c))p.s=ns
+  }else if(onRoad(nx,s,cars)&&clearOfCar(nx,s,c))p.x=nx
+  else if(onRoad(x,ns,cars)&&clearOfCar(x,ns,c))p.s=ns
  }
  p.moving=Math.hypot(x-p.x,s-p.s)>.0001
  if(p.moving)p.a=Math.atan2(p.x-x,p.s-s)
@@ -295,20 +320,21 @@ function advanceBoard(p,c){
  p.seat=b.kind!=='exit';p.board=null;p.moving=false;p.a=c.a
 }
 function clearExit(r,p,side){
+ const cars=[r.patrol,...parkedBodies(r)]
  const c=r.ride
  // If a door opens over the curb, step to the nearest traversable point.
  const dest=doorway(c,side)
- if(onRoad(dest.x,dest.s)&&clearOfCar(dest.x,dest.s,c))return
+ if(onRoad(dest.x,dest.s,cars)&&clearOfCar(dest.x,dest.s,c))return
  for(const offset of [side,side*2,0,Math.PI,-side,-side*2,-side*Math.PI/2]){
   const distance=Math.cos(offset)**2>.7?3:2.2
   const x=c.x+distance*Math.sin(c.a+offset),s=c.s+distance*Math.cos(c.a+offset)
-  if(!onRoad(x,s)||!clearOfCar(x,s,c))continue
+  if(!onRoad(x,s,cars)||!clearOfCar(x,s,c))continue
   if(r.players.some(other=>other!==p&&!other.ai&&!other.seat&&Math.hypot(x-other.x,s-other.s)<.7))continue
   Object.assign(p,{x,s});return
  }
 }
 function roamHints(r){
- const c=r.ride,stopped=Math.hypot(c.vx,c.vs)<1
+ const c=r.ride,stopped=!c.water&&c.s<224.7&&Math.hypot(c.vx,c.vs)<1
  const releasing=r.players.some(p=>p?.board?.kind==='exit')
  const busy=r.players.some(p=>p?.board)
  for(const p of r.players)if(p){
@@ -320,13 +346,13 @@ function roamHints(r){
 // Recovery and restaging are discontinuous moves. Keep the cruiser in place
 // and use the nearest free section of road behind the requested position.
 function stageCoupe(r,s,direction){
- const c=r.ride
- park(c,s,direction)
- if(!intersectsPatrol(r.patrol,c))return
- for(const back of [2,4,6,8,10,-2,-4,-6,-8,-10]){
-  if(s-back<27||s-back>223||back<0&&r.job?.status==='rolling')continue
-  park(c,s-back,direction)
-  if(!intersectsPatrol(r.patrol,c))return
+ const c=r.ride,cars=[r.patrol,...parkedBodies(r)]
+ const at=Math.min(220,Math.max(27,s))
+ for(let j=0;j<204;j++){
+  const pos=at+(j%2?1:-1)*Math.ceil(j/2)*2
+  if(pos<27||pos>221||pos>at&&r.job?.status==='rolling')continue
+  park(c,pos,direction)
+  if(!cars.some(b=>intersectsPatrol(b,c))&&!r.players.some(p=>p&&!p.ai&&!p.seat&&patrolBlocksWalker(c,p)))return
  }
 }
 function stepRoam(r,inputs,actions,save){
@@ -340,6 +366,7 @@ function stepRoam(r,inputs,actions,save){
  const driving=r.driver!==null&&ps[r.driver].seat
  if(driving&&r.job?.status!=='rolling'&&pressed(r.driver)?.has('2')&&
     !ps.some((p,i)=>pressed(i)?.has('e'))&&ready(r)){
+  r.breach=null;r.parked={};r.towed=null
   Object.assign(c,initialRide());stageCoupe(r,52,1)
   newTake(r)
   for(const p of ps)if(p.seat)Object.assign(p,{x:c.x,s:c.s,a:c.a})
@@ -347,7 +374,11 @@ function stepRoam(r,inputs,actions,save){
  }
  // Straighten is a recovery control. It must not act as an instant brake at the finish.
  const recover=r.job?.status!=='rolling'||Math.hypot(c.vx,c.vs)<2||Math.cos(c.a)<0&&c.s<200
- if(driving&&recover&&!ps.some(p=>p.board)&&pressed(r.driver)?.has('r'))stageCoupe(r,c.s,r.job?.status==='rolling'?1:c.s>125?-1:1)
+ const tow=c.water&&(driving&&pressed(r.driver)?.has('r')||floatCar(c,r.t,dt))
+ if(tow){
+  stageCoupe(r,197,-1)
+  r.towed=r.t
+ }else if(!c.water&&driving&&recover&&!ps.some(p=>p.board)&&pressed(r.driver)?.has('r'))stageCoupe(r,c.s,r.job?.status==='rolling'?1:c.s>125?-1:1)
  roamHints(r)
  // Resolve exits first. A departing driver also lets the passenger out.
  if(driving&&ps[r.driver].canExit&&pressed(r.driver)?.has('e')){
@@ -364,8 +395,8 @@ function stepRoam(r,inputs,actions,save){
  }
  if(ps.some(p=>p.board)){
   Object.assign(c,initialRide(c),{x:c.x,s:c.s,a:c.a})
- }else if(driving){
-  const raw=keys(r.driver)
+ }else if(!tow&&!c.water&&(driving||Math.hypot(c.vx,c.vs,c.yaw)>.001)){
+  const raw=driving?keys(r.driver):''
   // The film unit rolls off its assisted throttle before the finish.
   // Leave the actual stop to the driver even at low frame rates.
   const assisted=r.job?.status==='rolling'&&Math.abs(direction(raw)[0])<.02&&raw.includes('w')
@@ -373,13 +404,7 @@ function stepRoam(r,inputs,actions,save){
   const k=assisted?{vector:[guideTurn(c),0],includes:key=>raw.includes(key)}:raw
   if(!k.includes('s'))c.braking=false
   else if(c.v>.1)c.braking=true
-  const prior={x:c.x,s:c.s,a:c.a}
-  moveRide(c,false,k,false,null,true)
-  if(intersectsPatrol(r.patrol,c)){
-   // Yield without transferring impulses, inventing damage or moving the
-   // other car. A reverse input is free to move away on the very next tick.
-   Object.assign(c,prior,{v:0,vx:0,vs:0,yaw:0,slip:0,accel:0,braking:false})
-  }
+  moveRide(c,false,k,false,null,true,r)
   if(assisted&&c.s>178&&c.v>0){
    const cruise=Math.sqrt(81+12*Math.max(0,205-c.s))
    const target=Math.min(c.v,Math.max(previousSpeed-7*dt,cruise))
@@ -388,8 +413,11 @@ function stepRoam(r,inputs,actions,save){
    c.accel=clamp((target-previousSpeed)/dt,24)
   }
   strikeProps(c,r.t,r.job?filmProps:props)
-  if(c.braking&&c.v<.25)Object.assign(c,{v:0,vs:0,vx:0,yaw:0,slip:0,accel:0})
+  if(!c.water&&c.braking&&c.v<.25&&c.v>-.9&&!c.stun)Object.assign(c,{v:0,vs:0,vx:0,yaw:0,slip:0,accel:0})
  }
+ advancePatrol(r,dt)
+ stepTraffic(r,dt,constrainTraffic)
+ const cars=ps.some(p=>!p.ai&&!p.seat)?parkedBodies(r):[]
  for(const [i,p] of ps.entries()){
   if(p.ai)continue
   if(p.board){
@@ -409,15 +437,14 @@ function stepRoam(r,inputs,actions,save){
     Object.assign(p,doorway(c,side));clearExit(r,p,side)
    }
    const x=p.x,s=p.s
-   walkRoad(p,keys(i),c)
+   walkRoad(p,keys(i),c,cars)
    if(patrolBlocksWalker(r.patrol,p))Object.assign(p,{x,s,moving:false})
   }
   pressed(i)?.clear()
  }
  r.stage=r.driver!==null&&ps[r.driver].seat?'drive':'roam'
  const finished=advanceTake(r,dt)
- advancePatrol(r,dt)
- if(finished)save()
+ if(finished||tow||r.breach?.t===r.t||c.water?.t===r.t||c.hit?.time===r.t&&c.hit.speed>2)save()
  roamHints(r)
 }
 
@@ -552,7 +579,7 @@ function purchase(r,i,id){
  const reason=unavailable(r,i,id)
  if(reason)return {ok:false,message:reason}
  const p=r.players[i],cost=priceFor(p,r.ride,id)
- if(id==='repair')Object.assign(r.ride,{damage:freshDamage(),impact:0,contact:'',hitSide:0})
+ if(id==='repair')Object.assign(r.ride,{damage:freshDamage(),dents:{},hit:null,impact:0,contact:'',hitSide:0})
  else if(id==='energy')Object.assign(p,{energy:100,charge:0})
  else{
   if(!p.owned.includes(id))p.owned.push(id)
@@ -564,7 +591,7 @@ function purchase(r,i,id){
 }
 function start(r){
  for(const key of r.keys){inputs.delete(key);actions.delete(key)}
- Object.assign(r,{run:hex(5),job:null,stage:'entry',entry:{route:null,progress:0,step:0,open:0,release:false},t:0,sync:0,gate:0,ride:initialRide(),driver:null,bots:[-1,1].map(k=>({x:k*3,s:9,hp:100})),pot:0})
+ Object.assign(r,{run:hex(5),breach:null,towed:null,parked:{},job:null,stage:'entry',entry:{route:null,progress:0,step:0,open:0,release:false},t:0,sync:0,gate:0,ride:initialRide(),driver:null,bots:[-1,1].map(k=>({x:k*3,s:9,hp:100})),pot:0})
  for(const [i,p] of r.players.entries())if(p)Object.assign(p,{result:null,x:i?2:-2,s:r.roam?0:-14,a:0,hp:100,energy:100,mode:1,cd:0,charge:0,down:0,hits:0,fire:0,target:0,ready:false,seat:false,moving:false,pad:false,boost:0,nextHit:2.5,jump:0,board:null,canEnter:false,canExit:false})
  if(r.roam){
   park(r.ride,52,1)
@@ -656,7 +683,8 @@ function step(r){
   // recovery as roam if the driver stops on the other side of a curb.
   if(!boat&&k.includes('r')&&Math.abs(c.x-lane(c.s))>=innerCurb&&Math.hypot(c.vx,c.vs)<2)park(c,c.s,1)
   const prevS=c.s
-  moveRide(c,boat,k,boost,gates[r.gate])
+  moveRide(c,boat,k,boost,gates[r.gate],false,r)
+  if(!boat)stepTraffic(r,dt,constrainTraffic)
   if(!boat)strikeProps(c,r.t)
   if(!boat&&c.s>=226){
    r.stage='sail';Object.assign(c,initialRide(c),{s:230,v:6,vs:6});if(!r.solo)r.driver=1-r.driver
@@ -765,6 +793,7 @@ function connect(ws){
 // Persisted runs may be older than the jump, car occupancy and damage fields.
 for(const r of rooms.values()){
  r.ride.damage??=freshDamage();r.ride.broken??={}
+ r.parked??={};r.ride.dents??={};r.ride.stun??=0
  for(const p of r.players)if(p){
   p.online=!!p.ai;p.jump??=0;p.board??=null;p.canEnter??=false;p.canExit??=false
   if(r.roam&&p.ai)p.seat=false

@@ -1,5 +1,6 @@
 import {stageRoute} from './set-pieces.js'
-import {finishFleet} from './fleet.js'
+import {setupPlunge,displacement} from './plunge.js'
+import {finishFleet,setupFleetImpact} from './fleet.js'
 import {createMasonry} from './masonry.js'
 import {coastline} from './coast.js'
 import {setupVehicles} from './vehicles.js'
@@ -124,6 +125,13 @@ export async function init(read,me,{capture=false}={}){
  }
  const water=new T.MeshStandardMaterial({map:texture('water',28,42),color:0x46a4af,normalMap:texture('water',24,36,true),normalScale:new T.Vector2(.67,.7),roughness:.28,metalness:.13,envMapIntensity:.55})
  const sheet=new T.PlaneGeometry(240,246,low?52:160,low?74:220)
+ // Concentrate the existing mesh at the launch ramp. The same height
+ // function drives the hull and the water here, even on integrated graphics.
+ const grid=sheet.attributes.position
+ for(let i=0;i<grid.count;i++){
+  const x=grid.getX(i)/120,v=(grid.getY(i)+123)/246
+  grid.setXY(i,120*x*(.33+.67*x*x),246*v*(.38+.62*v)-123)
+ }
  const mirror=!low&&renderer.extensions.has('EXT_color_buffer_float')
  const sea=mirror?new Water(sheet,{textureWidth:capture?1024:512,textureHeight:capture?1024:512,
   waterNormals:water.normalMap,distortionScale:3.8,waterColor:0x00869e,sunColor:0xffdeb1,
@@ -259,6 +267,8 @@ export async function init(read,me,{capture=false}={}){
  }
  const updateSpray=setupSpray(scene,low)
  const vehicles=setupVehicles({scene,car,low,props})
+ const fleetImpact=setupFleetImpact({parked,patrol,car,low})
+ const plunge=setupPlunge(scene,low)
  // Sample the actual model pivots. Fit a plane to the four contact points,
  // then take up the remaining travel independently at each wheel.
  const hubs=wheels.map(w=>w.position.clone()),heights=new Float32Array(4)
@@ -344,9 +354,9 @@ export async function init(read,me,{capture=false}={}){
   padLights.forEach((light,i)=>{light.intensity=stage==='vault'?(r.players[i].pad?7:3):0})
   district.visible=stage!=='vault'&&stage!=='entry'
   // Keep the whole waterfront together during the handoff to the launch.
-  const lookingBack=sail&&cam.getWorldDirection(v3).z>-.3
+  const lookingBack=(sail||!!c.water)&&cam.getWorldDirection(v3).z>-.3
   road.visible=district.visible&&(viewerS<265||lookingBack)
-  showQuay(road.visible,r.roam)
+  showQuay(road.visible,r.roam,r)
   district.userData.setDistance?.(viewerS,lookingBack)
   for(const [i,g] of doors.entries())g.position.x+=((i?1:-1)*(stage==='vault'?2.6:7.9)-g.position.x)*(changed&&stage==='vault'?1:Math.min(1,dt*4))
   car.visible=!sail&&stage!=='vault'&&stage!=='entry';boat.visible=sail;exit.visible=stage==='exit'
@@ -386,13 +396,14 @@ export async function init(read,me,{capture=false}={}){
    o.visible=car.visible&&distance<(low?24:42)
    if(o.visible)o.children[0].getObjectByName("Body").castShadow=distance<16
   }
+  const floating=!!c.water
   const jump=changed||Math.abs(vehicle.position.z+c.s)>9
   const blend=jump?1:mix
   const speed=limit(Math.abs(c.v)/36,0,1),impact=c.impact||0
   // Height is absolute, not an increment to the last suspension sample.
   if(!sail)car.position.y-=previousFloor
-  vehicle.position.lerp(v3.set(c.x,sail?wave(c.x,c.s,elapsed)-.72:drive?(c.heave||0):0,-c.s),blend)
-  under.visible=car.visible
+  vehicle.position.lerp(v3.set(c.x,sail?wave(c.x,c.s,elapsed)-.72:floating?c.y:drive?(c.heave||0):0,-c.s),blend)
+  under.visible=car.visible&&!floating
   for(const lamp of lamps){lamp.scale.set((c.accel||0)<-4?1.12:.52,.36,1);lamp.material.opacity=(c.accel||0)<-4?.95:.45}
   angle=jump?c.a:angle+Math.atan2(Math.sin(c.a-angle),Math.cos(c.a-angle))*blend
   streetLight.update(car,angle,(c.accel||0)<-4)
@@ -401,32 +412,44 @@ export async function init(read,me,{capture=false}={}){
   bodyPitch=smooth(bodyPitch,drive?(c.pitch||0):0,10,dt)
   vehicle.rotation.z=bodyRoll
   car.rotation.x=bodyPitch
-  const floorY=r.roam||drive?suspension(angle):0
+  const floorY=!floating&&(r.roam||drive)?suspension(angle):0
   if(!sail)previousFloor=floorY
-  if(!r.roam&&!drive)for(let i=0;i<4;i++)wheels[i].position.y=hubs[i].y
+  if(floating||!r.roam&&!drive)for(let i=0;i<4;i++)wheels[i].position.y=hubs[i].y
   under.position.set(car.position.x,.03+floorY,car.position.z)
   under.quaternion.copy(car.quaternion);under.rotateX(-Math.PI/2)
   if(drive){
    wheels.forEach((w,i)=>{if(w){w.rotation.order='YXZ';w.rotation.x+=c.v*dt/(i<2?.382:.402);if(i<2)w.rotation.y=-(c.steer||0)*.4}})
   }
   updateSpray(r,dt,car)
-  foam.visible=sail; spray.visible=ride&&impact>.02&&c.contact!=='barrier'&&c.contact!=='curb'
+  plunge(r,dt,car)
+  foam.visible=sail; spray.visible=ride&&!floating&&impact>.02&&c.contact!=='barrier'&&c.contact!=='curb'
   spray.material.color.set(sail?0xc6f7ff:0xf7dbac)
   if(spray.visible){
    for(let i=0;i<32;i++){
     const age=(elapsed*2+i*.618)%1
-    tmp.position.set(vehicle.position.x+(c.hitSide||1)*((sail?1.45:.94)+.66*age),(sail?-.54:floorY+.12)+age*(.5+i%5*.21),vehicle.position.z+age*(2+speed*6))
+    const hit=!sail&&c.hit&&r.t-c.hit.time<.48?c.hit:null
+    const x=hit?hit.x:vehicle.position.x+(c.hitSide||1)*(sail?1.45:.94)
+    tmp.position.set(x+Math.sin(i*12)*age*.82,(sail?-.54:floorY+.12)+age*(.5+i%5*.21),(hit?-hit.s:vehicle.position.z)+age*(hit?Math.cos(i*13):2+speed*6))
     tmp.quaternion.copy(cam.quaternion);tmp.scale.setScalar((.35+age)*Math.sqrt(impact));tmp.updateMatrix();spray.setMatrixAt(i,tmp.matrix)
    }
    spray.instanceMatrix.needsUpdate=true
   }
   hoops.forEach((a,i)=>{a.visible=sail&&i>=r.gate;a.material=mat(i===r.gate?gold:colors[1],false)})
-  if(sail){
+  if(sail||sea.visible&&r.roam){
    const attr=sea.geometry.attributes.position
-   for(let i=0;i<attr.count;i++)attr.setZ(i,wave(attr.getX(i),347+attr.getY(i),elapsed))
+   // Only the near rows can be seen from the street. Avoid updating the
+   // whole 246 metre channel or disturbing the boat simulation.
+   const limitS=sail?Infinity:Math.max(268,c.s+22)
+   for(let i=attr.count-1;i>=0;i--){
+    const s=347+attr.getY(i),x=attr.getX(i)
+    if(s>limitS)break
+    attr.setZ(i,wave(x,s,elapsed)+(floating?displacement(x,s,r):0))
+   }
    attr.needsUpdate=true;if(!mirror)sea.geometry.computeVertexNormals()
    if(mirror)sea.material.uniforms.time.value=elapsed*.45
    else water.normalMap.offset.set(elapsed*.027,elapsed*.066)
+  }
+  if(sail){
    boat.rotation.x=(wave(c.x,c.s+2,elapsed)-wave(c.x,c.s-2,elapsed))/4+speed*.06
    boat.updateMatrixWorld()
    if(jump)track.length=0
@@ -456,6 +479,7 @@ export async function init(read,me,{capture=false}={}){
   }
   const pursuit=cueRoute(r,dt)
   fleet(elapsed,pursuit&&!reduceMotion)
+  fleetImpact(r,dt)
   vehicles(r,dt)
   boarding(r,dt)
   if(r.roam)for(const [i,p] of r.players.entries()){
@@ -465,7 +489,7 @@ export async function init(read,me,{capture=false}={}){
   }
   // The tinted shell is opaque when both doors close. Preserve active
   // seating poses but skip the two fully occluded skinned meshes.
-  if(!sail&&!r.players.some(p=>p.board?.t>0))people.forEach(({body},i)=>{
+  if(!sail&&!car.userData.impactCabin&&!r.players.some(p=>p.board?.t>0))people.forEach(({body},i)=>{
    if(r.players[i].seat)body.visible=false
   })
   foot.forEach((o,i)=>{
@@ -481,6 +505,7 @@ export async function init(read,me,{capture=false}={}){
    const near=1-T.MathUtils.smoothstep(center.distanceTo(car.position),3.7,7.5)
    center.lerp(car.position,.38*near)
   }
+  if(floating&&ride)center.y=Math.max(-.52,center.y)
   const narrow=limit(1/cam.aspect-1,0,1.45)
   const kick=reduceMotion||!ride?0:impact
   const lookAhead=ride&&!sail&&!reduceMotion?limit((c.yaw||0)*speed*.15,-.105,.105):0
@@ -503,7 +528,7 @@ export async function init(read,me,{capture=false}={}){
   }
   // The lens starts above the quay and follows the hull as it clears the slip.
   if(sail&&c.s<244)cam.position.y=Math.max(cam.position.y,3.2-(c.s-230)*.07)
-  const focus=ride?7-6*T.MathUtils.smoothstep(seatBlend,0,1):3.6
+  const focus=ride&&floating?1.6:ride?7-6*T.MathUtils.smoothstep(seatBlend,0,1):3.6
   lookPoint.set(framingX+Math.sin(aim)*focus,center.y+(ride?(sail?.97:.76):1.2),center.z-Math.cos(aim)*focus)
   if(transition&&!orbit.active&&!reduceMotion){
    const {side,t,kind}=transition
@@ -523,12 +548,15 @@ export async function init(read,me,{capture=false}={}){
   cam.rotateZ(reduceMotion||!ride?0:limit(-(c.yaw||0)*.026*speed,-.032,.032)+kick*.018*Math.sin(elapsed*42))
   const fov=ride?55+(reduceMotion?0:speed*6+(c.boost?3:0)):62
   cam.fov=smooth(cam.fov,fov,6,dt);const close=orbit.apply(cam,center,r,dt,ride,lookPoint)
-  if((r.roam||drive)&&view!==3){
+  if(floating&&ride){
+   cam.position.y=Math.max(cam.position.y,1.45)
+   cam.lookAt(lookPoint)
+  }else if((r.roam||drive)&&view!==3){
    boomFocus.copy(center);boomFocus.y+=ride?1.02:1.28
    if(transition)boomFocus.set(car.position.x+transition.side*Math.cos(angle),1.05+floorY,car.position.z+transition.side*Math.sin(angle))
    else if(!ride)boomFocus.copy(people[me].ground).y+=1.28
    if(close)boomFocus.copy(lookPoint)
-   safeBoom(cam,boomFocus,ride||transition?blockers:walkBlockers,lane,lookPoint)
+   safeBoom(cam,boomFocus,ride||transition?blockers:walkBlockers,lane,lookPoint,!!r.breach)
   }
   if(view===3){
    cam.position.set(42,1.75,-80)

@@ -7,8 +7,8 @@ const radius=3.15,arc=Math.PI*radius,lo=33,hi=214,home=patrolBay.s
 const span=hi-lo,loop=2*(span+arc)
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x))
 const smooth=x=>{const t=clamp(x,0,1);return t*t*(3-2*t)}
-// Project both oriented body shells onto all four face normals. The hard
-// stop is independent of the cinematic steering and never bills the driver.
+// Broad occupancy test for route planning and safe staging. Real contact
+// impulses are applied to both cars by the traffic solver.
 const halfWidth=.99,halfLength=2.39
 export function intersectsPatrol(u,c){
  if(!u||Math.abs(u.s-c.s)>5.2||Math.abs(u.x-c.x)>5.2)return false
@@ -45,8 +45,54 @@ function route(d){
  return {s:lo-radius*Math.sin(theta),side:-radius*Math.cos(theta),dir:0}
 }
 export function parkedUnit(t){
- return {...patrolBay,mode:'park',lights:false,light:0,v:0,d:0,speed:0,
+ return {...patrolBay,mode:'park',lights:false,light:0,v:0,vx:0,vs:0,yaw:0,d:0,speed:0,
   pullOut:t+10,until:0,lastImpact:0,shift:0}
+}
+function still(u){
+ u.v=u.vx=u.vs=u.yaw=0
+}
+function setPose(u,x,s,a,dt){
+ u.vx=(x-u.x)/dt;u.vs=(s-u.s)/dt;u.yaw=(a-u.a)/dt
+ u.v=Math.hypot(u.vx,u.vs)
+ u.x=x;u.s=s;u.a=a
+}
+function routePoint(d){
+ const p=route(d)
+ return {x:lane(p.s)+p.side,s:p.s}
+}
+function rejoin(r,u,dt){
+ // First let sliding friction, curbs and yaw damping act without any AI
+ // corrections. Reacquire a reachable nearby stretch, not the old waypoint.
+ if(u.detached){
+  u.mode='coast'
+  if(r.t<u.recoverAt||Math.hypot(u.vx,u.vs)>.4||Math.abs(u.yaw)>.15)return
+  let best=Infinity,goal
+  for(let delta=-50;delta<=50;delta++){
+   const d=(u.d+loop+delta)%loop
+   const q=routePoint(d),ahead=routePoint(d+.1)
+   const turn=Math.atan2(ahead.x-q.x,ahead.s-q.s)-u.a
+   const da=Math.atan2(Math.sin(turn),Math.cos(turn))
+   const dist=Math.hypot(q.x-u.x,q.s-u.s)
+   const cost=dist+.8*Math.abs(da)+.02*Math.abs(delta)
+   if(cost>=best||!r.ride.water&&Math.hypot(q.x-r.ride.x,q.s-r.ride.s)<5.6)continue
+   best=cost;goal={d,dx:q.x-u.x,ds:q.s-u.s,da,duration:Math.max(.6,dist*.4,Math.abs(da)*.88)}
+  }
+  if(!goal)return
+  u.detached=false;u.merge={...goal,x:u.x,s:u.s,a:u.a,t:0}
+ }
+ u.mode='return'
+ const m=u.merge,t=Math.min(1,m.t+dt/m.duration),f=smooth(t)
+ const pose={x:m.x+m.dx*f,s:m.s+m.ds*f,a:m.a+m.da*f}
+ if((!r.ride.water&&intersectsPatrol(pose,r.ride))||
+    r.players.some(p=>p&&!p.ai&&!p.seat&&patrolBlocksWalker(pose,p))){
+  still(u);return
+ }
+ setPose(u,pose.x,pose.s,pose.a,dt)
+ m.t=t
+ if(t===1){
+  u.d=m.d;u.shift=u.speed=0;delete u.merge
+  if(u.d<.01)u.pullOut=r.t+10
+ }
 }
 export function advancePatrol(r,dt){
  const u=r.patrol??=parkedUnit(r.t)
@@ -65,6 +111,7 @@ export function advancePatrol(r,dt){
  const signal=mode==='escort'||mode==='respond'
  if(signal&&!u.lights)u.light=t
  u.lights=signal;u.mode=mode
+ if(u.detached||u.merge){rejoin(r,u,dt);return}
  const track=route(u.d)
  const gap=c.s-u.s
  let target=mode==='park'?0:6.5
@@ -106,7 +153,7 @@ export function advancePatrol(r,dt){
  }
  u.speed+=clamp(target-u.speed,-12*dt,8*dt)
  const delta=Math.min(loop-u.d,dt*u.speed)
- if(delta<1e-7){u.v=0;return}
+ if(delta<1e-7){still(u);return}
  const next=route(u.d+delta)
  const lateralStep=u.shift+clamp(shift-u.shift,-delta*.5,delta*.5)
  const x=lane(next.s)+next.side+lateralStep
@@ -114,12 +161,12 @@ export function advancePatrol(r,dt){
  const turn=Math.atan2(dx,ds)-u.a
  const a=u.a+clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-1.95*dt,1.95*dt)
  const pose={x,s:next.s,a}
- if(intersectsPatrol(pose,c)||r.players.some(p=>p&&!p.ai&&!p.seat&&patrolBlocksWalker(pose,p))){
-  u.v=u.speed=0
+ if(r.players.some(p=>p&&!p.ai&&!p.seat&&patrolBlocksWalker(pose,p))){
+  still(u);u.speed=0
   return
  }
- u.v=Math.hypot(dx,ds)/dt
- u.x=x;u.s=next.s;u.a=a;u.d+=delta;u.shift=lateralStep
+ setPose(u,x,next.s,a,dt)
+ u.d+=delta;u.shift=lateralStep
  if(u.d>=loop){
   u.d=0;u.speed=0;u.pullOut=t+10
  }

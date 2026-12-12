@@ -127,7 +127,7 @@ export function installMap(read,seat,reset){
   $('plazaMe').setAttribute('transform','translate('+(150+p.x*15)+' '+(10+(-p.s-5)*8)+')')
   $('plazaWay').setAttribute('d','M'+(150+p.x*15)+' '+(10+(-p.s-5)*8)+' L'+(150+x*15)+' 26')
   text('mapTitle',r.roam?'Free roam':entry?'Choose a door':routeName[choice]+' route')
-  text('mapGoal',entry?(choice==='gallery'?'West ring · Hold '+action+' once.':'East ring · Hold '+action+', release, then hold again.')+' Either player can unlock the door.':r.roam?position.s>202?'Marina · Park before the gate. Walk along either dock.':ride?'Follow Ocean Drive. Brake to a stop to exit.':'Return to the coupe at the gold ring.':$('task').textContent)
+  text('mapGoal',entry?(choice==='gallery'?'West ring · Hold '+action+' once.':'East ring · Hold '+action+', release, then hold again.')+' Either player can unlock the door.':r.roam?r.ride.water?'Marina recovery · Free tow back to Ocean Drive':position.s>202?r.breach?'Marina · Gate open. Walk out along either dock.':'Marina · Amber centre gives way at 45 km/h. Solid ends.':ride?'Follow Ocean Drive. Brake to a stop to exit.':'Return to the coupe at the gold ring.':$('task').textContent)
   text('mapProgress',r.roam?'Waterfront  /  '+Math.round(position.s-24)+' m from the bank':(entry?'Plaza':r.stage==='vault'?'Bank':r.stage==='exit'?'Getaway':ride?'Waterfront':'Finish')+'   /   '+r.gate+' of 4 gates')
   text('mapKeys',touch?'Tap a door, then Resume':pad?'D-pad ← → select · Cross resume':'← → select · Enter or M resume')
   $('mapKeys').hidden=!entry

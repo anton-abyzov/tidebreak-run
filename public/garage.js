@@ -1,6 +1,6 @@
 // Both the menu and the host use these prices. Only the host settles purchases.
 export const catalog=[
- {id:'repair',name:'Body shop',price:0,description:'Restore all four panels while parked. Course props stay down.'},
+ {id:'repair',name:'Body shop',price:0,description:'Repair your coupe at rest. Other cars and the rail keep their damage.'},
  {id:'energy',name:'Instant charge',price:80,description:'Restore 100% energy immediately. R still recharges for free.'},
  {id:'gold',name:'Sunset Gold',price:750,description:'Permanent gold accent. Cosmetic only.'},
  {id:'aqua',name:'Lagoon Blue',price:450,description:'Permanent blue accent. Cosmetic only.'},
@@ -17,6 +17,7 @@ export function unavailable(r,i,id){
  const p=r.players[i],c=r.ride
  if(!p||p.ai||!catalog.some(item=>item.id===id))return 'Unavailable'
  if(id==='repair'){
+  if(c?.water)return 'Tow the car ashore first'
   if(!repairQuote(c))return 'No damage'
   if(r.job?.status==='rolling')return 'Finish Last Light first'
   if(r.stage!=='drive'||r.driver!==i||!p.seat||r.players.some(q=>q?.board))return 'Driver only · get in the car'

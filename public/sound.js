@@ -120,10 +120,25 @@ export function createSound(ctx){
   for(const s of sources)s.start()
   motor={sources,level,filter,low,high,hiss,band,boat}
  }
+ // Play the contact once per room event. A short metal scrape follows
+ // the body thump. Water uses a longer roar and silences the motor.
+ let eventTime=-1
+ function transient(hz,duration,volume,end){
+  if(!noise||volume<.001)return
+  const at=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),level=ctx.createGain()
+  source.buffer=noise;source.loop=true
+  filter.type='bandpass';filter.Q.value=.72
+  filter.frequency.setValueAtTime(hz,at)
+  filter.frequency.exponentialRampToValueAtTime(end,at+duration)
+  level.gain.setValueAtTime(0,at);level.gain.linearRampToValueAtTime(volume,at+.012)
+  level.gain.exponentialRampToValueAtTime(.0001,at+duration)
+  source.connect(filter);filter.connect(level);level.connect(master)
+  source.start(at);source.stop(at+duration+.02)
+ }
  function update(r,seat=0){
   if(enabled)music.update(r)
   const boat=r.stage==='sail',c=r.ride,active=boat||r.stage==='drive'
-  if(r.run!==run){run=r.run;gate=r.gate;lastImpact=0;lastContact=-1}
+  if(r.run!==run){run=r.run;gate=r.gate;lastImpact=0;lastContact=-1;eventTime=-1}
   if(r.gate>gate&&enabled&&!r.paused){
    const note=523.25*2**((r.gate-1)/12)
    tone(note,.17,'sine',.048)
@@ -144,7 +159,17 @@ export function createSound(ctx){
   const p=r.players[seat]
   const distance=r.roam&&!p?.seat&&p?Math.hypot(c.x-p.x,c.s-p.s):0
   const gain=1/(1+(distance/9)**2)
-  m.level.gain.setTargetAtTime(gain*(.013+speed*.025+boost*.01),t,.04)
+  m.level.gain.setTargetAtTime(c.water?0:gain*(.013+speed*.025+boost*.01),t,.04)
+  const splash=c.water?.splash,rail=r.breach?.t,crash=c.hit?.time
+  const event=Math.max(splash??-1,rail??-1,crash??-1)
+  if(event>eventTime&&r.t-event<.2){
+   eventTime=event
+   if(event===splash){
+    const strength=gain*Math.min(.48,.08+c.water.speed*.022)
+    transient(1450,1.28,strength,210);transient(310,1.6,strength,90)
+   }else if(event===rail)transient(2700,.67,gain*.27,310)
+   else transient(1800,.43,gain*Math.min(.3,c.hit.impulse/42000),240)
+  }
   if(c.impact>.16&&c.impact>lastImpact+.1&&r.t-lastContact>.2){
    const volume=gain*Math.min(.07,c.impact*.082)
    if(volume>.0015)tone(boat?138:104,.18,'triangle',volume,0,45)

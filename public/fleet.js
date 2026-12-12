@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {detailWheels,lacquer} from './street.js'
-import {exteriorHandle} from './vehicles.js'
+import {exteriorHandle,bodyDamage} from './vehicles.js'
+import {surfaceHeight} from './curbs.js'
 
 const pi=Math.PI,ink=0x10151d,rubber=0x222731,gunmetal=0x46505d,chrome=0xc4cdd1
 const names=['FL','FR','RL','RR']
@@ -250,7 +251,7 @@ export function finishFleet({car,parked,boat,low,coast,loader,patrol}){
   const material=interactive?trimMaterial(hero):style===3?trimMaterial(unit):idleTrim
   const trim=new T.Mesh(templates.get(style),material)
   trim.name='Valances, lamps and aero trim'
-  trim.receiveShadow=true;trim.userData.crumple=interactive
+  trim.receiveShadow=true;trim.userData.crumple=true
   root.add(trim,contact.clone())
   if(!plates.has(id)){
    const tag=new T.Mesh(new T.PlaneGeometry(.302,.136),new T.MeshStandardMaterial({
@@ -304,5 +305,127 @@ export function finishFleet({car,parked,boat,low,coast,loader,patrol}){
   unit.z=.22+red*5;unit.w=.22+blue*5
   halos[0].material.opacity=.67*red;halos[1].material.opacity=.67*blue
   halos[0].visible=red>.01;halos[1].visible=blue>.01
+ }
+}
+
+// The room owns translations and yaw. A short, signed suspension response
+// adds the initial dive into contact and the smaller rebound without changing
+// the collision footprint. Use room time so replay and a late join agree.
+function reaction(b,clock,out){
+ const h=b?.hit,age=h?clock-h.time:Infinity
+ const strength=age>=0&&age<1?Math.min(1,h.impulse/((b.mass||1510)*8)):0
+ const kick=strength?strength*Math.exp(-5.75*age)*Math.sin(19.6*age+.32):0
+ out.pitch=kick*.103*T.MathUtils.clamp(h?.dirF??(h?.front||0)/1.7,-1,1)
+ out.roll=kick*.149*T.MathUtils.clamp(h?.dirR??(h?.right||0)/.84,-1,1)
+ return out
+}
+function mount(root,group){
+ const hubs=wheels(root).map(w=>({w,base:w.position.clone(),height:0,spin:w.rotation.x,turn:w.rotation.y}))
+ return {root,group,hubs,origin:group.position.clone(),rotation:group.rotation.clone(),yaw:root===group?0:root.rotation.y,
+  active:false,pitch:0,roll:0,damage:null}
+}
+function wear(record,b){
+ if(!record.damage){
+  const d=b?.damage
+  if(!(d&&(d.fl||d.fr||d.rl||d.rr)))return
+  record.damage=bodyDamage(record.root.getObjectByName('Body'),record.root)
+ }
+ record.damage(b)
+}
+function restore(record){
+ if(!record.active)return
+ const {group,origin,rotation,hubs}=record
+ group.position.copy(origin);group.rotation.copy(rotation)
+ for(const {w,base,spin,turn} of hubs){
+  w.position.copy(base);w.rotation.set(spin,turn,0,'YXZ')
+ }
+ wear(record,null);record.active=false
+}
+// Compensate wheel travel after rotating a sprung body. Recompute from the
+// original hubs so the resting heights cannot drift after repeated impacts.
+function settle(record,b,clock,dt,travel,cruiser){
+ const {root,group,hubs}=record
+ reaction(b,clock,record)
+ const angle=pi-group.rotation.y-record.yaw
+ const sn=Math.sin(angle),cs=Math.cos(angle)
+ const sx=root.scale.x,sz=root.scale.z,sy=root.scale.y
+ for(const hub of hubs){
+  const x=hub.base.x*sx,z=hub.base.z*sz
+  hub.height=surfaceHeight(group.position.x-x*cs+z*sn,-group.position.z+x*sn+z*cs)
+ }
+ const fl=hubs[0].height,fr=hubs[1].height,rl=hubs[2].height,rr=hubs[3].height
+ const ramp=(fl+fr-rl-rr)*.5/((hubs[0].base.z-hubs[2].base.z)*sz)
+ const cross=((fl-fr)/hubs[0].base.x+(rl-rr)/hubs[2].base.x)*.25/sx
+ const pavement=(fl+fr)*.5-hubs[0].base.z*sz*ramp
+ const pitch=(b.pitch||0)+record.pitch-Math.atan(ramp)
+ const roll=(b.roll||0)+record.roll+Math.atan(cross)
+ group.rotation.set(pitch,group.rotation.y,roll,'YXZ')
+ group.position.y=pavement+(b.heave||0)+.011
+ const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll)
+ const lateral=(b.vx||0)*cs-(b.vs||0)*sn
+ const steer=T.MathUtils.clamp(-.15*(b.yaw||0)-.026*lateral,-.38,.38)
+ for(const [i,{w,base,height}] of hubs.entries()){
+  w.position.y=(base.y*sy+height+.011-group.position.y+base.z*sz*sp-base.x*sx*sr*cp)/(cp*cr*sy)
+  if(!cruiser){
+   w.rotation.order='YXZ'
+   w.rotation.x+=travel/(base.y*sy)
+   if(i<2)w.rotation.y=T.MathUtils.damp(w.rotation.y,steer,10,dt)
+  }
+ }
+ wear(record,b)
+}
+
+export function setupFleetImpact({parked,patrol,car,low}){
+ const stalls=parked.map(group=>mount(group.children[0],group))
+ const unit=patrol?mount(patrol,patrol):null
+ const hero=mount(car,car)
+ let run
+ return (r,dt)=>{
+  const reset=run!==r.run
+  run=r.run
+  const clock=r.t||0,b=r.ride
+  const age=b.hit?clock-b.hit.time:Infinity
+  const occupied=car.visible&&r.players?.some(p=>p?.seat)&&!b.water
+  const target=occupied?(age>=0&&age<1.38?1:low?0:T.MathUtils.smoothstep(Math.abs(b.v||0),.26,1.6)):0
+  const last=reset?0:car.userData.cabinLight||0
+  const clarity=T.MathUtils.damp(last,target,target>last?21:8.5,dt)
+  car.userData.cabinLight=clarity<.004?0:clarity
+  // Keep the seats and actors until the pane has returned to fully opaque.
+  car.userData.impactCabin=car.userData.cabinLight>0
+  if(car.visible&&!b.water){
+   reaction(b,clock,hero)
+   if(hero.pitch||hero.roll){
+    // The world suspension pass has already fitted all four hubs to the
+    // street. Keep their vertical coordinates while rocking the shell.
+    const x=car.rotation.x,z=car.rotation.z
+    const oldX=Math.sin(x),oldZ=Math.sin(z)*Math.cos(x),oldY=Math.cos(z)*Math.cos(x)
+    car.rotation.x+=hero.pitch;car.rotation.z+=hero.roll
+    const newX=Math.sin(car.rotation.x),newZ=Math.sin(car.rotation.z)*Math.cos(car.rotation.x)
+    const newY=Math.cos(car.rotation.z)*Math.cos(car.rotation.x)
+    for(const {w} of hero.hubs){
+     const p=w.position
+     p.y=(p.y*oldY+p.z*(newX-oldX)+p.x*(oldZ-newZ))/newY
+    }
+   }
+  }
+  const u=r.patrol||r.job?.patrol
+  if(unit&&u&&patrol.visible){
+   unit.active=true
+   settle(unit,u,clock,dt,0,true)
+  }else if(unit)restore(unit)
+  for(const [i,record] of stalls.entries()){
+   const vehicle=r.parked?.[i]
+   if(!vehicle){restore(record);continue}
+   const {group,yaw}=record
+   const dx=vehicle.x-group.position.x,dz=-vehicle.s-group.position.z
+   const snap=reset||Math.abs(dx)+Math.abs(dz)>5
+   const blend=snap?1:1-Math.exp(-dt*21)
+   group.position.x+=dx*blend;group.position.z+=dz*blend
+   const turn=pi-vehicle.a-yaw-group.rotation.y
+   group.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*blend
+   const travel=snap?0:(dx*Math.sin(vehicle.a)-dz*Math.cos(vehicle.a))*blend
+   record.active=true
+   settle(record,vehicle,clock,dt,travel,false)
+  }
  }
 }

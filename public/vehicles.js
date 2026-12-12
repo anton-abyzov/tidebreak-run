@@ -64,77 +64,200 @@ function splitBody(source){
  })
 }
 
-// Deformation is absolute, so rejoining at the same damage level produces
-// the same panel shape and a new round restores the precise base vertices.
-function bodyDamage(body,car){
- const g=body.geometry,position=g.attributes.position,rest=position.array.slice()
- const wear=new T.BufferAttribute(new Float32Array(position.count),1)
- const panels=[{position,rest,wear}]
- const lights=car.children.filter(o=>o.userData.tailHalo).map(o=>({o,rest:o.position.clone()}))
- // The trim shares templates with parked cars. Copy only the hero's deforming
- // parts, so a hit also bends the lip and lights without damaging the fleet.
- car.traverse(part=>{
-  if(!part.userData.crumple||!part.isMesh)return
-  part.geometry=part.geometry.clone()
-  const position=part.geometry.attributes.position
-  panels.push({position,rest:position.array.slice()})
- })
- g.setAttribute('wear',wear)
- const material=body.material.clone()
- const glaze=body.material.onBeforeCompile.bind(body.material)
- material.customProgramCacheKey=()=>'tide-coupe-scuff-v2'
+// Each damaged shell keeps its own attributes. The fleet shares intact meshes
+// until the first impact. Always deform from bind space, including after repair.
+const corners=['fl','fr','rl','rr']
+const limit=T.MathUtils.clamp
+function scuffedPaint(source,cabin,glass=false){
+ const material=source.clone()
+ const glaze=source.onBeforeCompile.bind(source)
+ const key=source.customProgramCacheKey()
+ material.customProgramCacheKey=()=>key+(glass?'-glass-v7':cabin?'-door-v7':'-creased-v7')
+ // Opaque paint and the door frame stay in the depth pass. Only the
+ // isolated pane blends after the interior, without writing a depth wall.
+ if(glass){
+  material.transparent=true
+  material.depthWrite=false
+  material.side=T.FrontSide
+ }
  material.onBeforeCompile=(shader,renderer)=>{
   glaze(shader,renderer)
-  shader.vertexShader='attribute float wear; varying vec4 vPanel;\n'+shader.vertexShader
-   .replace('#include <begin_vertex>','#include <begin_vertex>\nvPanel=vec4(position,wear);')
-  shader.fragmentShader='varying vec4 vPanel;\n'+shader.fragmentShader
+  if(cabin)shader.uniforms.cabinLight=cabin
+  // The lacquer pass already separates pigment, stripe and dark glass.
+  // Uncoated meshes can still be used by the standalone vehicle viewer.
+  const glassMask=shader.fragmentShader.includes('float glazing=')?
+   'glazing*(1.-smoothstep(.01,.12,pigment))':
+   '1.-smoothstep(.008,.075,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b))'
+  shader.vertexShader='attribute vec3 wear; varying vec3 damageField; varying vec3 scarPoint;\n'+shader.vertexShader
+   .replace('#include <begin_vertex>','#include <begin_vertex>\ndamageField=wear;scarPoint=position;')
+  shader.fragmentShader=(cabin?'uniform float cabinLight;\n':'')+'varying vec3 damageField; varying vec3 scarPoint;\n'+shader.fragmentShader
    .replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
-    // Blend towards the actual bent facets around the impact ridge.
-    vec3 dentNormal=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));
-    normal=normalize(mix(normal,dentNormal,smoothstep(.016,.52,vPanel.w)*.76));
-    roughnessFactor=mix(roughnessFactor,.86,smoothstep(.012,.62,vPanel.w));
+    // Fragment derivatives recover the actual creases in the bent sheet.
+    float crush=damageField.x;
+    vec3 facet=cross(dFdx(-vViewPosition),dFdy(-vViewPosition));
+    float facetLength2=dot(facet,facet);
+    if(facetLength2>1.e-18){
+     vec3 dentNormal=facet*inversesqrt(facetLength2);
+     if(dot(dentNormal,normal)<0.)dentNormal=-dentNormal;
+     vec3 blended=mix(normal,dentNormal,smoothstep(.01,.42,crush)*.83);
+     float blendedLength2=dot(blended,blended);
+     if(blendedLength2>1.e-12)normal=blended*inversesqrt(blendedLength2);
+    }
+    roughnessFactor=mix(roughnessFactor,.83,smoothstep(.014,.52,crush));
    `)
    .replace('#include <opaque_fragment>',`
-    if(vPanel.w>.012){
-     vec2 p=vec2(abs(vPanel.x)-abs(vPanel.z),vPanel.y);
-     float streak=sin(p.y*318.+p.x*17.+sin(p.x*19.)*.66);
-     float chips=fract(sin(dot(floor(p*vec2(44.,137.)),vec2(27.7,97.1)))*43758.54);
-     float scrape=smoothstep(.29,.81,.57*streak+chips*.56+vPanel.w*.53);
-     float groove=smoothstep(.56,.95,.63*streak+.42*chips);
-     vec3 scar=mix(vec3(.034,.029,.026),vec3(.47,.44,.41),groove);
-     float pressure=smoothstep(.012,.41,vPanel.w);
-     outgoingLight=mix(outgoingLight,scar,pressure*(.25+.68*scrape));
+    float scuffWidth=fwidth(scarPoint.y*92.+(abs(scarPoint.x)-abs(scarPoint.z))*8.);
+    float darkGlass=(${glassMask})*smoothstep(.876,.925,scarPoint.y)
+     *(1.-smoothstep(1.155,1.212,scarPoint.y));
+    darkGlass*=smoothstep(.55,.68,abs(scarPoint.x))*(1.-smoothstep(.45,.59,abs(scarPoint.z+.09)));
+    ${cabin?glass?`
+     if(darkGlass<=.005||cabinLight<=0.)discard;
+     diffuseColor.a=1.-.72*darkGlass*cabinLight;
+    `:`
+     if(darkGlass>.005&&cabinLight>0.)discard;
+    `:''}
+    if(crush>.007){
+     vec2 p=vec2(abs(scarPoint.x)-abs(scarPoint.z),scarPoint.y);
+     // Primer at the folds, fine cuts along the panel. Fade narrower
+     // grooves once they fall below a pixel rather than aliasing to a grid.
+     float phase=p.y*92.+p.x*8.+1.8*sin(p.x*11.+p.y*4.);
+     float aa=1.-smoothstep(1.,3.5,scuffWidth);
+     float rake=sin(phase)*.43+sin(phase*.39+sin(p.x*26.))*.32;
+     float chips=sin(17.*p.x+21.*p.y)+sin(34.*p.y-9.*p.x)*.6;
+     float scrape=smoothstep(.36,.66,aa*rake+.21*chips+crush*.52);
+     float gleam=smoothstep(.49,.72,rake)*aa*smoothstep(-.35,.7,chips);
+     vec3 scar=mix(vec3(.033,.031,.034),vec3(.37,.355,.314),gleam);
+     float pressure=smoothstep(.012,.36,crush);
+     outgoingLight=mix(outgoingLight,scar,pressure*(.21+.68*scrape)*(1.-darkGlass));
+     if(darkGlass>.005){
+      // Branching radial stress lines on the struck side glass.
+      vec2 q=damageField.yz;
+      float a=(dot(q,q)>1.e-12?atan(q.y,q.x):0.)+.047*sin(74.*length(q));
+      float split=abs(sin(a*6.+sin(3.*a)))*length(q);
+      float crack=(1.-smoothstep(.002,.009,split))*smoothstep(.024,.24,crush);
+      outgoingLight+=vec3(.54,.76,.91)*crack*darkGlass;
+     }
     }
     #include <opaque_fragment>
    `)
  }
- body.material=material
- const last=[0,0,0,0],point=new T.Vector3()
- function deform(x,y,z){
-  const ax=Math.abs(x),az=Math.abs(z)
-  const corner=last[(z<0?2:0)+(x<0?1:0)]
-  const d=corner*smooth(az,1.06,2.18)*smooth(ax,.05,.68)*(1-smooth(y,.79,1.14))
-  const fold=Math.sin(26*y+4*ax+az)*.037+Math.cos(30*ax+6*az)*.017
-  point.set(x-Math.sign(x)*d*(.134+fold),y+d*(.05+fold),z-Math.sign(z)*d*(.303+fold))
-  return d
- }
- return damage=>{
-  const values=['fl','fr','rl','rr'].map(k=>T.MathUtils.clamp(damage?.[k]||0,0,1))
-  if(values.every((v,i)=>v===last[i]))return
-  values.forEach((v,i)=>last[i]=v)
-  for(const {o,rest} of lights){
-   deform(rest.x,rest.y,rest.z)
-   o.position.copy(point)
+ return material
+}
+export function bodyDamage(body,car,doors=[]){
+ const cabin={value:0}
+ const panels=[],lights=[],zones=[]
+ const point=new T.Vector3(),driver=doors.length>0
+ function panel(part,paint,shared=false){
+  if(shared)part.geometry=part.geometry.clone()
+  const g=part.geometry,{position,response,color}=g.attributes
+  let wear
+  if(paint){
+   wear=new T.BufferAttribute(new Float32Array(position.count*3),3)
+   g.setAttribute('wear',wear)
+   part.material=paint
   }
-  for(const {position,rest,wear} of panels){
-   for(let i=0;i<position.count;i++){
-    const d=deform(rest[i*3],rest[i*3+1],rest[i*3+2])
+  panels.push({position,rest:position.array.slice(),wear,response,color,
+   originalColor:color?.array.slice(),originalResponse:response?.array.slice()})
+ }
+ panel(body,scuffedPaint(body.material),!driver)
+ if(driver){
+  const source=doors[0].shell.material
+  const frame=scuffedPaint(source,cabin),pane=scuffedPaint(source,cabin,true)
+  for(const door of doors){
+   const {shell}=door
+   panel(shell,frame)
+   // The same position and wear buffers follow the moving hinge and dents.
+   const glass=door.glass=new T.Mesh(shell.geometry,pane)
+   glass.name='Side glass';glass.visible=false;shell.add(glass)
+  }
+ }
+ for(const part of car.children){
+  if(part.userData.crumple&&part.isMesh)panel(part,null,true)
+  if(part.userData.tailHalo||part.name==='Biscayne plate')lights.push({part,rest:part.position.clone()})
+ }
+ const last=new Float64Array(12)
+ let along=0
+ function deform(x,y,z){
+  let best=0,dx=0,dy=0,dz=0
+  along=0
+  for(const hit of zones){
+   const u=x-hit.x,v=z-hit.z
+   const span=hit.end*u-(1-hit.end)*v
+   const into=hit.end*v+(1-hit.end)*u
+   const h=y-.56
+   const rr=(span*span*hit.span+into*into*hit.depth)*hit.scale+h*h*1.76
+   if(rr>=1)continue
+   const core=(1-rr)*(1-rr)
+   const pressure=hit.amount*core
+   if(pressure<=best)continue
+   best=pressure;along=span
+   const crease=Math.sin(y*27+span*13)*.031+Math.cos(span*35+h*7)*.018
+   const fold=1-smooth(y,.75,1.13)
+   const latch=driver&&Math.abs(z+.52)<.35&&Math.abs(x)>.6?
+    1-.88*(1-smooth(Math.abs(z+.52),.105,.35))*(1-smooth(Math.abs(y-.79),.032,.15)):1
+   dx=-hit.side*(.158+crease)*(1-hit.end)*fold*latch
+   dz=-hit.nose*(.376+crease)*hit.end*fold
+   dy=(.061+crease*1.57)*fold*latch
+  }
+  point.set(x+best*dx,y+best*dy,z+best*dz)
+  return best
+ }
+ return b=>{
+  cabin.value=car.userData.cabinLight??0
+  for(const door of doors)door.glass.visible=cabin.value>0
+  let changed=false
+  for(let i=0;i<4;i++){
+   const key=corners[i],damage=limit(b?.damage?.[key]||0,0,1)
+   const h=b?.dents?.[key]??(b?.hit&&((b.hit.front>=0?'f':'r')+(b.hit.right>=0?'r':'l')===key)?b.hit:null)
+   const x=damage?limit(-(h?.right??(i%2?.68:-.68)),-.92,.92):0
+   const z=damage?limit(h?.front??(i<2?2.17:-2.17),-2.25,2.25):0
+   const j=i*3
+   if(last[j]!==damage||last[j+1]!==x||last[j+2]!==z)changed=true
+   last[j]=damage;last[j+1]=x;last[j+2]=z
+  }
+  if(!changed)return
+  zones.length=0
+  for(let j=0;j<12;j+=3){
+   const value=last[j]
+   if(!value)continue
+   let x=last[j+1],z=last[j+2]
+   const end=smooth(Math.abs(z)-Math.abs(x)*1.65,.11,.76)
+   if(end>.6)z=Math.sign(z)*Math.max(2.07,Math.abs(z))
+   else x=(Math.sign(x)||1)*Math.max(.86,Math.abs(x))
+   // Two quadrants can describe one contact patch at the bumper centre.
+   const same=zones.find(h=>Math.abs(h.x-x)+Math.abs(h.z-z)<.035)
+   if(same){same.value+=value;continue}
+   zones.push({x,z,end,value,side:Math.sign(x),nose:Math.sign(z)})
+  }
+  for(const h of zones){
+   h.amount=Math.pow(Math.min(h.value,1),.64)
+   h.scale=1/(h.end*h.end+(1-h.end)**2)
+   h.span=1/(.71+.41*h.amount)**2
+   h.depth=1/(.58+.49*h.amount)**2
+  }
+  for(const {part,rest} of lights){
+   const d=deform(rest.x,rest.y,rest.z)
+   part.position.copy(point)
+   if(part.isSprite)part.visible=d<.32
+   else part.rotation.z=d*.19
+  }
+  for(const {position,rest,wear,response,color,originalColor,originalResponse} of panels){
+   for(let i=0,j=0;i<position.count;i++,j+=3){
+    const d=deform(rest[j],rest[j+1],rest[j+2])
     position.setXYZ(i,point.x,point.y,point.z)
-    if(wear)wear.setX(i,d)
+    if(wear)wear.setXYZ(i,d,along,rest[j+1]-.917)
+    if(response){
+     const lamp=originalResponse[j+2]
+     const dead=lamp>0&&lamp<3&&d>.19
+     const tint=dead?.055:1-.64*d
+     response.setZ(i,dead?0:lamp)
+     color.setXYZ(i,originalColor[j]*tint,originalColor[j+1]*tint,originalColor[j+2]*tint)
+    }
    }
    position.needsUpdate=true
    if(wear)wear.needsUpdate=true
+   if(response){response.needsUpdate=true;color.needsUpdate=true}
   }
  }
 }
@@ -251,7 +374,7 @@ function door(car,skin,sign,material){
  handle.position.sub(pivot.position);pivot.add(handle)
  const panel=new T.Mesh(b.build(),material)
  panel.position.copy(shell.position);pivot.add(panel)
- return {pivot,panel,sign}
+ return {pivot,panel,sign,shell}
 }
 
 // Original fine stipple and abrasion map, shared by the rubber and painted
@@ -363,7 +486,7 @@ export function setupVehicles({scene,car,low=false,props=[]}){
   body.geometry=shell
   doors.push(door(car,left,1,material),door(car,right,-1,material))
   interior=cabin(car,material)
-  damage=bodyDamage(body,car)
+  damage=bodyDamage(body,car,doors)
  }
  return function update(r,dt){
   const active=!!(r?.ride&&car.visible)&&!['vault','entry','sail','lobby'].includes(r.stage)
@@ -376,9 +499,9 @@ export function setupVehicles({scene,car,low=false,props=[]}){
    open||=panel.visible
   }
   if(interior){
-   interior.mesh.visible=open
+   interior.mesh.visible=open||!!car.userData.impactCabin
    interior.wheel.rotation.z=steeringAngle(r.ride?.steer||0)
   }
-  damage?.(r?.ride?.damage)
+  damage?.(r?.ride)
  }
 }

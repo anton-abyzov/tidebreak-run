@@ -89,13 +89,13 @@ export function orbitControls(canvas,read,seat){
 const correctedAim=new Vector3()
 const obstacles=fixtures.filter(o=>o.kind!=='car')
 const fixtureTops={lamp:6.6,beacon:6.6,signal:7.6,palm:10,bed:1.6,bollard:1.46,bench:1.49,bin:1.43}
-export function safeBoom(cam,focus,cars,lane,aim=focus){
+export function safeBoom(cam,focus,cars,lane,aim=focus,breached=false){
  const dx=cam.position.x-focus.x,dz=cam.position.z-focus.z
  // For a high boom, lift the ray over the guardrail before contracting it.
  // This keeps rear view pointed at the road as the car nears either end.
  const gate=dz>0?-24.29:-225.71
  const crossing=dz?(gate-focus.z)/dz:Infinity
- if(crossing>0&&crossing<1&&cam.position.y>1.3&&focus.y<1.3){
+ if(!(breached&&dz<0&&Math.abs(focus.x+dx*crossing)<4.35)&&crossing>0&&crossing<1&&cam.position.y>1.3&&focus.y<1.3){
   const clearance=focus.y+(1.31-focus.y)/crossing
   if(clearance>cam.position.y){
    cam.position.y=Math.min(5,clearance)
@@ -142,6 +142,7 @@ export function safeBoom(cam,focus,cars,lane,aim=focus){
   // Overhang the water on a high orbit. A low sweep stays on the deck
   // until the lens clears the rail, on either side of the launch ramp.
   if(s>224.82){
+   if(breached&&Math.abs(x)<4.35)return y<.18
    const edge=Math.abs(Math.abs(x)-10.5)
    if(y<surfaceHeight(x,s)+.14)return true
    if(s>235.18||edge>1.46&&lateral>8.1)return y<1.64
