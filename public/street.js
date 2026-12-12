@@ -87,8 +87,8 @@ export function coatStreet(material,low,loader){
    float paint=max(max(stop,bars),max(lanes,stripe(ax-7.87,.062)));
    // Inset lines mark the patrol pocket. The film car uses four short
    // yellow wheel marks so the through lane and crossing stay readable.
-   vec2 bay=mat2(cos(${patrolBay.a.toFixed(7)}),sin(${(-patrolBay.a).toFixed(7)}),
-      sin(${patrolBay.a.toFixed(7)}),cos(${patrolBay.a.toFixed(7)}))*
+   vec2 bay=mat2(cos(${patrolBay.a.toFixed(7)}),sin(${patrolBay.a.toFixed(7)}),
+      sin(${(-patrolBay.a).toFixed(7)}),cos(${patrolBay.a.toFixed(7)}))*
       vec2(roadCoord.z-${patrolBay.x.toFixed(6)},s-${patrolBay.s.toFixed(2)});
    float pocket=max(stripe(abs(bay.x)-1.35,.056)*stripe(bay.y,3.08),
                     stripe(abs(bay.y)-3.,.065)*stripe(bay.x,1.4));
