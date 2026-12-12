@@ -1,0 +1,96 @@
+Tidebreak Run | Park and architecture materials | December 12, 2026
+
+Poly Haven assets licensed CC0 1.0. https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source 1K JPGs verified against Poly Haven file manifests, then recompressed using macOS sips at quality 83 (diffuse) or 78 (OpenGL normals and ARM). ARM channels encode ambient occlusion, roughness and metallic.
+
+Grass Ground by Charlotte Baglioni
+https://polyhaven.com/a/grass_ground
+https://api.polyhaven.com/files/grass_ground
+
+grass_ground-Diffuse.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_diff_1k.jpg
+Source MD5 299047258586c762735b7284d3c662c3
+Packaged SHA-256 bd4f8524889bf2a3f3a5f4a6cd56154cecf71f1f6ae2da16598452e00137dcf0
+
+
+grass_ground-nor_gl.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_nor_gl_1k.jpg
+Source MD5 d518c5b2af6f2c0297bc807b351f511f
+Packaged SHA-256 f0de40aadab2a9b3c9999045838804139b34ce52b904ee97c65e06fee370e672
+
+
+grass_ground-arm.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_arm_1k.jpg
+Source MD5 e0499d084eaddc110671ebfee26bd941
+Packaged SHA-256 9517c5b6a61ec1e2ce73103db5bdf2781a9249e738b1bc65c4fbcbc66b39aa99
+
+
+Coral Stone Wall by Dimitrios Savva
+https://polyhaven.com/a/coral_stone_wall
+https://api.polyhaven.com/files/coral_stone_wall
+
+coral_stone_wall-Diffuse.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coral_stone_wall/coral_stone_wall_diff_1k.jpg
+Source MD5 a1119e1d4d898370da2b9df6a6efb557
+Packaged SHA-256 2ed0ae88849bec9410930e404b272f31e6f2244ea963a261a914a759cda2b005
+
+
+coral_stone_wall-nor_gl.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coral_stone_wall/coral_stone_wall_nor_gl_1k.jpg
+Source MD5 a1e4375f26face1e6f63d8bcc7e57c83
+Packaged SHA-256 9dbc10e9d96e635f4406630e782e9b4e2c94093521c6ca335ae76b3e1f486dfc
+
+
+coral_stone_wall-arm.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coral_stone_wall/coral_stone_wall_arm_1k.jpg
+Source MD5 88c95d496bea9fa1bb721fcb7124b245
+Packaged SHA-256 881622a3670e5456e1b11168a97d4b593c3176183fbae4864984a812009f1c8f
+
+
+White Plaster Rough 01 by Rob Tuytel
+https://polyhaven.com/a/white_plaster_rough_01
+https://api.polyhaven.com/files/white_plaster_rough_01
+
+white_plaster_rough_01-Diffuse.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_rough_01/white_plaster_rough_01_diff_1k.jpg
+Source MD5 c0964b0628920619f0364f19f2d9973d
+Packaged SHA-256 e5dc563cdf9497263de6f52626ba9f11f3719859111be99d2aa2784ff48facdf
+
+
+white_plaster_rough_01-nor_gl.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_rough_01/white_plaster_rough_01_nor_gl_1k.jpg
+Source MD5 a45f7354cab5014e5167e63ddbf9c571
+Packaged SHA-256 cf615bb1df744d047350c654cc7046eeeedf01ae232a6c06e0731e8138e738ab
+
+
+white_plaster_rough_01-arm.jpg
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_rough_01/white_plaster_rough_01_arm_1k.jpg
+Source MD5 3fdde5b711487cd2ee21fd675e53b30d
+Packaged SHA-256 64ee3651ae576f9bbb6f78bf56b0c986a7a053df2cfc195a704ef7ba6e3aa0b6
+
+
+Street foliage | Poly Haven CC0 1.0 | Original 1K JPEG files with local names
+
+https://polyhaven.com/a/fern_02
+Rob Tuytel (scanning), Rico Cilliers (modeling)
+fern-color.jpg
+https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fern_02/fern_02_diff_1k.jpg
+Source MD5 82c18a6cfd5ae91c37c0e078f591181c
+Packaged SHA-256 a828a6e7b4c01c826911e2eac4b3afc7457dab7b3b392a31c681ed88b7d50029
+fern-mask.jpg
+https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fern_02/fern_02_alpha_1k.jpg
+Source MD5 f2f725efc89ed87132c8706ca3ad223e
+Packaged SHA-256 4d8c4d57373651e500f1a3b2071cd59d2d9cc031bc30ff73bc8a5d2b2c91571a
+
+https://polyhaven.com/a/jacaranda_tree
+Rico Cilliers (asset), Rob Tuytel (guidance)
+jacaranda-color.jpg
+https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/jacaranda_tree/jacaranda_tree_leaves_diff_1k.jpg
+Source MD5 8ae91737f39567629768a255817d80be
+Packaged SHA-256 6fe80c1f514ef690cccefb90b7e559fbd1aa9c8935fdc02523cc8ab83c22f7c2
+jacaranda-mask.jpg
+https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/jacaranda_tree/jacaranda_tree_leaves_alpha_1k.jpg
+Source MD5 80da0d21e783a3f81a096bf5139fce47
+Packaged SHA-256 e040c86c4bd9ce703244e33a6b9cf25d2ac65c618be88178b8be3297f5d41960

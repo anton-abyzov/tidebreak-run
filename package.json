@@ -1,0 +1,19 @@
+{
+  "name": "tidebreak-run",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Solo and co-op waterfront driving game",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "ws": "8.23.2"
+  }
+}

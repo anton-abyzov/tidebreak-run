@@ -1,0 +1,36 @@
+Tidebreak Run | December 12, 2026 | Brick and concrete
+Poly Haven CC0 1.0 material textures
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Both surfaces cover 2 × 2 metres per repeat. The diffuse and OpenGL normal files use 1024 × 1024 JPEG. The 512 × 512 relief file combines source ambient occlusion (red), roughness (green) and displacement (blue). Metalness is zero. Maps were recompressed using macOS Image I/O. All source JPEG hashes were checked against the listed Poly Haven manifests.
+
+Large Red Bricks | Rob Tuytel (All)
+https://polyhaven.com/a/large_red_bricks
+https://api.polyhaven.com/files/large_red_bricks
+https://api.polyhaven.com/info/large_red_bricks
+
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/large_red_bricks/large_red_bricks_diff_1k.jpg  MD5 d3fd2c63cd49fa3be86e0dd5d4b67b7b
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/large_red_bricks/large_red_bricks_nor_gl_1k.jpg  MD5 099e9a23e028be31f3f0da40029f66a8
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/large_red_bricks/large_red_bricks_arm_1k.jpg  MD5 b4e62f413f3fd619f72511da9fa8af0e
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/large_red_bricks/large_red_bricks_disp_1k.jpg  MD5 fd21ae07a50411aaf3b38d8d28302d45
+
+Packaged SHA-256 values
+brick-color.jpg  903fd3227dbd33a09b64c6b99ce001975e1ef21ffa2771ed6a5b672d9cc82d24
+brick-normal.jpg  e74ad5161a8c6420629594e24e885abf6e63aade6ca782da0c0429b411c1a3bf
+brick-relief.jpg  1564628ebb392edbce2343fb1432f7810582ac2d6ee17d598fb56a0f0290542d
+
+Concrete Wall 006 | Dario Barresi (Processing), Charlotte Baglioni (Photography)
+https://polyhaven.com/a/concrete_wall_006
+https://api.polyhaven.com/files/concrete_wall_006
+https://api.polyhaven.com/info/concrete_wall_006
+
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_006/concrete_wall_006_diff_1k.jpg  MD5 62ac61307a3321ecec26e1abd045f2ab
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_006/concrete_wall_006_nor_gl_1k.jpg  MD5 337cf8d33598e1ecd036ef3727a4b36d
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_006/concrete_wall_006_arm_1k.jpg  MD5 171452c48704f7fa7f55d5cbaf17c85c
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_006/concrete_wall_006_disp_1k.jpg  MD5 46f33ec663bbd723d080800ca0f69192
+
+Packaged SHA-256 values
+concrete-color.jpg  e7a5595c6d2b515a99a589c42e57b69a7fa9192d30b0df102816fa528cd14d35
+concrete-normal.jpg  62921819f650d7fdf143c877c7831597509e8683efc7df91e1ff7491683ada31
+concrete-relief.jpg  cacaac339d561e4b22ff56ddf2bc830d67a61cb66117dd30ccfb951f859564d5

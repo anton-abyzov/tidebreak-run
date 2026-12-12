@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+ <title>Tidebreak Run</title>
+ <defs>
+  <linearGradient id="sun" x2="0" y2="1">
+   <stop stop-color="#ffbf7e"/><stop offset="1" stop-color="#ff604b"/>
+  </linearGradient>
+ </defs>
+ <path fill="#041923" d="M0 0h512v512H0z"/>
+ <path fill="url(#sun)" d="M108 230a148 148 0 0 1 296 0H108Z"/>
+ <path fill="#ff7461" d="M109 243h294l-5 21H114Zm10 33h274l-7 15H126Zm15 27h244l-10 11H144Z"/>
+ <path fill="#041923" d="m44 371 160-215h278L321 371Z"/>
+ <path fill="#65ffe6" d="m87 354 133-179h52L139 354Zm76 0 133-179h52L215 354Zm76 0 133-179h52L291 354Z"/>
+ <path fill="#fff7df" d="M116 378h227l-49 10H136Z"/>
+</svg>

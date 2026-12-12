@@ -1,0 +1,306 @@
+import * as T from 'three'
+
+const smooth=T.MathUtils.smoothstep
+const V=T.Vector3,Q=T.Quaternion
+const right=new V(1,0,0),up=new V(0,1,0)
+
+// The imported armature uses centimetres and each bone points along local +Y.
+function wearable(forearm,index){
+ const band=new T.Group()
+ band.name='Tide • pulse bracelet'
+ band.position.y=21.4
+ forearm.add(band)
+ const trim=new T.MeshStandardMaterial({color:0x334359,metalness:.65,roughness:.26})
+ const shell=new T.MeshStandardMaterial({color:index?0x0a8b82:0xc43828,roughness:.41})
+ const light=new T.MeshBasicMaterial({toneMapped:false})
+ function hoop(radius,thickness,y,material){
+  const mesh=new T.Mesh(new T.TorusGeometry(radius,thickness,6,28),material)
+  mesh.rotation.x=Math.PI/2;mesh.position.y=y
+  band.add(mesh)
+  return mesh
+ }
+ const strap=new T.Mesh(new T.CylinderGeometry(6.4,7.1,6.7,28),shell)
+ band.add(strap)
+ for(const i of [-1,1])hoop(6.72-i*.3,.6,i*3,trim)
+ hoop(6.99,.78,0,light)
+ const rings=[hoop(6.75,.34,1.56,light),hoop(7.08,.34,-1.56,light)]
+ const wave=hoop(7.1,.23,0,new T.MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false}))
+ let previous=1,change=0
+ return (dt,p,time,pulse)=>{
+  const gold=p.gear==='gold',blue=p.gear==='aqua'
+  shell.color.set(gold?0xe8a127:blue?0x128ada:index?0x0a8b82:0xc43828)
+  shell.metalness=gold?.79:.13
+  trim.color.set(gold?0xffecad:blue?0x86ffff:0x334359)
+  if(p.mode!==previous){change=1;previous=p.mode}
+  change=Math.max(0,change-dt*3.2)
+  const surge=p.mode===2
+  light.color.set(p.down?0xc02e28:p.charge?0xb570ff:surge?0xffaa27:0x29edff)
+  light.color.multiplyScalar(.58+.42*p.energy/100+1.8*pulse+change+(p.charge?.38*Math.sin(time*19):0))
+  for(const ring of rings)ring.visible=surge||p.charge>0
+  const power=Math.max(change,pulse)
+  wave.visible=power>0
+  wave.scale.setScalar(1+(1-power)*1.65)
+  wave.material.color.copy(light.color);wave.material.opacity=power*.85
+ }
+}
+
+export function setupPose(body,index){
+ const get=name=>body.getObjectByName(name)
+ const gloves=get('char1')?.morphTargetInfluences??[0,0]
+ const hips=get('Hips'),spine=get('Spine02'),chest=get('Spine')
+ const wrist=get('RightHand'),display=index<0?null:wearable(get('RightForeArm'),index)
+ // Independent pivots leave the original clip channels intact. Three's
+ // property mixer may skip identical samples, including a stationary idle.
+ const pivots=new Map()
+ for(const bone of [hips,spine,chest,get('neck'),...['Left','Right'].flatMap(side=>
+  ['UpLeg','Leg','Foot','Arm','ForeArm','Hand'].map(part=>get(side+part)))]){
+  const pivot=new T.Group()
+  bone.parent.add(pivot);pivot.add(bone);pivots.set(bone,pivot)
+ }
+ const base=new Q(),inverse=new Q(),q=new Q(),delta=new Q()
+ const dir=new V(),target=new V(),origin=new V()
+ const legs=['Left','Right'].map(side=>({
+  thigh:get(side+'UpLeg'),shin:get(side+'Leg'),foot:get(side+'Foot'),
+  arm:get(side+'Arm'),elbow:get(side+'ForeArm'),hand:get(side+'Hand')
+ }))
+ // Apply in character space around the joint centre, keeping the authored
+ // length and twist of each limb regardless of its bind rotation.
+ function apply(bone,rotation){
+  const pivot=pivots.get(bone)
+  pivot.parent.getWorldQuaternion(q).invert().multiply(base)
+  pivot.quaternion.copy(q).multiply(rotation).multiply(q.invert())
+  pivot.position.copy(bone.position).applyQuaternion(pivot.quaternion).negate().add(bone.position)
+ }
+ function angle(bone,axis,rad){apply(bone,delta.setFromAxisAngle(axis,rad))}
+ function aim(bone,end,x,y,z,weight){
+  end.getWorldPosition(dir).sub(bone.getWorldPosition(origin)).applyQuaternion(inverse).normalize()
+  delta.setFromUnitVectors(dir,target.set(x,y,z).normalize())
+  delta.slerp(identity,1-weight)
+  apply(bone,delta)
+ }
+ const identity=new Q(),ankle=new Q(),current=new Q()
+ // The rig has no finger joints. Treat the centre of the glove, 11 cm
+ // along +Y from the wrist, as the end of the forearm during a grasp.
+ // Apply world-space deltas to the independent pivots, leaving clip keys
+ // and the lengths of all bones intact.
+ const start=new V(),joint=new V(),end=new V(),axis=new V(),pole=new V()
+ const bendPoint=new V(),goal=new V(),from=new V(),toward=new V()
+ const parentQ=new Q(),localQ=new Q(),fix=new Q(),handQ=new Q()
+ const boot=legs.map(({foot})=>foot.getWorldQuaternion(new Q()).premultiply(body.getWorldQuaternion(new Q()).invert()))
+ function correct(bone,rotation,weight){
+  const pivot=pivots.get(bone)
+  pivot.parent.getWorldQuaternion(parentQ)
+  localQ.copy(parentQ).invert().multiply(rotation).multiply(parentQ).slerp(identity,1-weight)
+  pivot.quaternion.premultiply(localQ)
+  pivot.position.copy(bone.position).applyQuaternion(pivot.quaternion).negate().add(bone.position)
+ }
+ function solve(upper,lower,tip,anchor,extra,weight){
+  upper.getWorldPosition(start)
+  lower.getWorldPosition(joint)
+  tip.getWorldPosition(end)
+  const a=start.distanceTo(joint),b=joint.distanceTo(end)+extra
+  const distance=T.MathUtils.clamp(axis.subVectors(anchor,start).length(),Math.abs(a-b)+.0005,a+b-.0005)
+  axis.normalize()
+  const projection=(a*a-b*b+distance*distance)/(2*distance)
+  const offset=Math.sqrt(Math.max(0,a*a-projection*projection))
+  pole.addScaledVector(axis,-axis.dot(pole))
+  if(pole.lengthSq()<1e-6)pole.crossVectors(axis,right)
+  bendPoint.copy(start).addScaledVector(axis,projection).addScaledVector(pole.normalize(),offset)
+  goal.copy(start).addScaledVector(axis,distance)
+  fix.setFromUnitVectors(from.subVectors(joint,start).normalize(),toward.subVectors(bendPoint,start).normalize())
+  correct(upper,fix,weight)
+  lower.getWorldPosition(joint)
+  tip.getWorldPosition(end)
+  fix.setFromUnitVectors(from.subVectors(end,joint).normalize(),toward.subVectors(goal,joint).normalize())
+  correct(lower,fix,weight)
+ }
+ update.grip=(side,anchor,weight)=>{
+  if(weight<=0)return
+  const i=side>0?0:1,{arm,elbow,hand}=legs[i]
+  gloves[i]=T.MathUtils.lerp(gloves[i],.92,weight)
+  pole.set(side*.78,-.62,-.56).applyQuaternion(base)
+  solve(arm,elbow,hand,anchor,.11,weight)
+  hand.getWorldQuaternion(handQ)
+  from.copy(up).applyQuaternion(handQ)
+  toward.subVectors(goal,hand.getWorldPosition(end)).normalize()
+  correct(hand,fix.setFromUnitVectors(from,toward),weight)
+ }
+ update.plant=(side,anchor,heading,weight,pitch=0)=>{
+  if(weight<=0)return
+  const i=side>0?0:1,{thigh,shin,foot}=legs[i]
+  pole.set(.14*side,0,1).applyAxisAngle(up,heading)
+  solve(thigh,shin,foot,anchor,0,weight)
+  foot.getWorldQuaternion(current)
+  fix.setFromAxisAngle(up,heading).multiply(handQ.setFromAxisAngle(right,pitch))
+  fix.multiply(boot[i]).multiply(current.invert())
+  correct(foot,fix,weight)
+ }
+ const tilt=new Q()
+ let lastFire=0,flash=0,reach=0,hold=0,pace=0,turnRate=0,momentum=0,priorYaw
+ let previousStage
+ function update(dt,p,elapsed,stage){
+  for(const pivot of pivots.values()){pivot.quaternion.identity();pivot.position.set(0,0,0)}
+  body.getWorldQuaternion(base);inverse.copy(base).invert()
+  if(p.fire&&p.fire!==lastFire&&stage==='vault'){flash=1;hold=.24}
+  lastFire=p.fire
+  reach=T.MathUtils.damp(reach,hold>0?1:0,hold>0?22:9,dt)
+  if(reach<.001)reach=0
+  const collapse=p.down?smooth(3-p.down,0,.48)*smooth(p.down,0,.64):0
+  const breath=Math.sin(elapsed*2.9+index*1.7)
+  // Distinguish a direction change from crossing the ±pi seam. The
+  // shoulders bank into a turn and the head counterbalances the trunk.
+  const yaw=body.rotation.y
+  if(priorYaw===undefined||previousStage!==stage||p.seat||p.board){
+   priorYaw=yaw;turnRate=0;momentum=0
+  }
+  previousStage=stage
+  const turn=Math.atan2(Math.sin(yaw-priorYaw),Math.cos(yaw-priorYaw))
+  priorYaw=yaw
+  const running=p.moving&&!p.seat&&!p.down&&!p.board
+  pace=T.MathUtils.damp(pace,running?1:0,running?12:9,dt)
+  momentum=T.MathUtils.damp(momentum,pace,5.8,dt)
+  const surge=pace-momentum
+  gloves[0]=.08+.29*pace+.04*breath
+  gloves[1]=.12+.34*pace+.24*reach-.03*breath
+  turnRate=T.MathUtils.damp(turnRate,T.MathUtils.clamp(turn/Math.max(dt,.008),-5,5),9,dt)
+  const bank=turnRate*.029*pace*(1-collapse)
+  // The half-second run clip has two weight transfers per stride. Measure
+  // the actual swing, keeping the extra shoulder motion in phase after blends.
+  legs[0].shin.getWorldPosition(dir).sub(legs[1].shin.getWorldPosition(origin)).applyQuaternion(inverse)
+  const stride=T.MathUtils.clamp(dir.z*2.2,-1,1)*pace
+  if(!p.seat){
+   const lean=.02*breath-.13*pace+.19*surge+collapse*(.57+.042*breath)
+   tilt.setFromAxisAngle(roll,-bank).multiply(delta.setFromAxisAngle(right,lean))
+   apply(spine,tilt)
+   angle(chest,up,.075*stride-.16*collapse+.09*reach+.39*bank)
+   tilt.setFromAxisAngle(roll,.62*bank).multiply(delta.setFromAxisAngle(right,-.12*surge-.022*stride))
+   const glance=(1-collapse)*(.036*Math.sin(elapsed*1.37+index)*(1-pace)+.45*bank)
+   apply(neck,tilt.multiply(delta.setFromAxisAngle(up,glance)))
+   const shift=pivots.get(hips).position
+   shift.set(-4*collapse+.78*stride,.45*breath*(1-pace)-2.1*Math.abs(surge),-3*collapse)
+   if(collapse>0){
+    const height=legs[0].foot.getWorldPosition(origin).y
+    for(const [i,{thigh,shin,foot}] of legs.entries()){
+     foot.getWorldQuaternion(ankle)
+     aim(thigh,shin,i?-.08:.14,i?-1:.25,i?.03:1,collapse)
+     aim(shin,foot,i?-.04:.06,i?.46+.22*(1-collapse):-1,i?-1:-.08,collapse)
+     // Keep the forward sole level. Roll the rear foot onto its toes.
+     foot.getWorldQuaternion(current)
+     delta.setFromAxisAngle(right,i?collapse*.83:0).multiply(inverse).multiply(ankle).multiply(current.invert()).multiply(base)
+     apply(foot,delta)
+    }
+    // Rotation follows an arc rather than a linear drop. Correct the pelvis
+    // against the supporting ankle through the entire weight transfer.
+    shift.y+=(height-legs[0].foot.getWorldPosition(origin).y)*100
+   }
+   for(const [i,{arm,elbow,hand}] of legs.entries()){
+    const side=i?-1:1
+    angle(arm,right,side*(.098*stride+.023*breath))
+    angle(elbow,right,-.09*pace)
+    const help=collapse||(!i&&p.charge?smooth(1.25-p.charge,0,.25)*smooth(p.charge,0,.24):0)
+    if(help){
+     aim(arm,elbow,side*.35,-1,.28,help)
+     aim(elbow,hand,-side*.61,collapse?-.59:.61,1,help)
+    }else if(i&&reach>0){
+     aim(arm,elbow,-.18,-.48,.89,reach)
+     aim(elbow,hand,.22,.31+.12*flash,1,reach)
+    }
+   }
+  }
+  display?.(dt,p,elapsed,flash)
+  flash=Math.max(0,flash-dt*4.7)
+  hold=Math.max(0,hold-dt)
+  return wrist.getWorldPosition(origin)
+ }
+ // Pose adjustments run after the walk mixer. Keeping the root on the road
+ // prevents airborne offsets from feeding back into network interpolation.
+ const neck=get('neck'),roll=new V(0,0,1),root=new V()
+ const toes=legs.map(({foot})=>foot.children.find(o=>o.isBone))
+ const grounded=()=>{
+  let floor=Infinity
+  for(const [i,{foot}] of legs.entries()){
+   floor=Math.min(floor,foot.getWorldPosition(origin).y-.179,
+    toes[i].getWorldPosition(origin).y-.051)
+  }
+  return floor
+ }
+ function reset(){
+  for(const pivot of pivots.values()){pivot.quaternion.identity();pivot.position.set(0,0,0)}
+  body.getWorldQuaternion(base);inverse.copy(base).invert()
+ }
+ function lift(height){
+  // Parent of the Hips pivot is the centimetre-scale Armature.
+  pivots.get(hips).position.y+=height*100
+ }
+ function sole(foot,angleX,weight){
+  foot.getWorldQuaternion(current)
+  delta.setFromAxisAngle(right,angleX).multiply(inverse).multiply(ankle).multiply(current.invert()).multiply(base)
+  delta.slerp(identity,1-weight)
+  apply(foot,delta)
+ }
+ update.jump=t=>{
+  const wind=smooth(t,0,.105)*(1-smooth(t,.105,.18))
+  const land= smooth(t,.76,.855)*(1-smooth(t,.855,1))
+  const bend=wind*.85+land
+  const flight=T.MathUtils.clamp((t-.15)/.64,0,1)
+  const arc=4*flight*(1-flight),tuck=smooth(t,.16,.42)*(1-smooth(t,.53,.79))
+  const weight=smooth(t,0,.09)*(1-smooth(t,.87,1))
+  const swing=smooth(t,.095,.25)*(1-smooth(t,.55,.82))
+  // Blend toward the incoming stride instead of resetting the torso
+  // for the last airborne frame.
+  angle(spine,right,.37*bend+.13*tuck-.13*pace*(1-weight))
+  angle(neck,right,-.19*bend-.08*tuck+.055*land)
+  for(const [i,{thigh,shin,foot,arm,elbow,hand}] of legs.entries()){
+   const s=i?-1:1
+   foot.getWorldQuaternion(ankle)
+   aim(thigh,shin,s*.11,-1+.51*tuck+.22*bend,.08+.78*bend+(i?.06:1.18)*tuck,weight)
+   aim(shin,foot,s*.06,-1+.44*tuck,-.07-.86*bend-(i?1.08:.37)*tuck,weight)
+   sole(foot,(i?.69:.31)*tuck,weight)
+   aim(arm,elbow,s*(.24+.51*arc),-1+(.96+s*.28)*swing,-.72*wind+.53*swing+.36*land,weight)
+   aim(elbow,hand,-s*.08,-1+1.75*swing,.19+.61*swing+.63*land,weight)
+  }
+  const ground=.014-grounded()
+  // The torso follows the ballistic curve. Knee tuck affects the feet
+  // without pulling the pelvis down a second time at the apex.
+  const ballistic=1.046-hips.getWorldPosition(root).y+.51*arc
+  lift(T.MathUtils.lerp(ground*weight,ballistic,smooth(arc,0,.28)))
+ }
+ // Normalised channels can overlap, for example one leg can lead through
+ // the doorway before the hips settle, or a hand can brace during a stumble.
+ update.action=({seat=0,duck=0,reach=0,side=1,driver=true,brace=0,
+  step=0,walk=0,phase=0,twist=0,steer=0,weight=1,rock=0,
+  lean=0,look=0,nod=0,balance=0,pelvis,bank=0})=>{
+  reset()
+  const gait=Math.sin(phase)*walk
+  for(let i=0;i<2;i++)gloves[i]=T.MathUtils.lerp(gloves[i],.12+(driver?.58:.11)*seat,weight)
+  const pitchBody=(-.067*seat+.56*duck+.19*reach+1.69*brace+.062*walk+lean)*weight-.13*pace*(1-weight)
+  tilt.setFromAxisAngle(roll,bank).multiply(delta.setFromAxisAngle(right,pitchBody))
+  apply(spine,tilt)
+  angle(chest,up,(twist+.10*gait)*weight)
+  tilt.setFromAxisAngle(up,look*weight).multiply(delta.setFromAxisAngle(right,.21*seat-.32*duck-.16*reach-.65*brace+nod))
+  apply(neck,tilt)
+  angle(hips,roll,rock)
+  const pitch=seat*(driver?.04:0)
+  for(const [i,{thigh,shin,foot,arm,elbow,hand}] of legs.entries()){
+   const s=i?-1:1,lead=side===s?1:0,push=lead*step
+   foot.getWorldQuaternion(ankle)
+   const strideLift=walk*Math.max(0,Math.cos(phase)*s)
+   const knee=.1+.8*duck+seat*1.17+push*.76+brace*(i?.19:1.06)+s*gait*.38+.2*strideLift
+   const heel=.09+.78*duck+brace*(i?1.14:.12)+push*.48-s*gait*.38+.31*strideLift
+   aim(thigh,shin,s*(.1+.17*brace+.19*push),-1+seat*1.32+duck*.38+brace*(i?.32:1.68)+push*.28,knee,weight)
+   aim(shin,foot,s*.06,-1+brace*(i?1.25:0)+.13*seat,-heel+seat*1.16,weight)
+   sole(foot,-.16*seat+.86*brace*i+.35*push+.3*strideLift,weight)
+   const grip=driver?seat:0,lap=driver?0:seat
+   const pull=reach*(lead?1:.56)
+   const recover=brace*(i?.85:1)
+   aim(arm,elbow,s*(.28+.10*brace-.1*seat+balance*.95),-1+.54*pull+.57*grip+.18*recover+balance*(.87+s*.24),
+    .03+.9*pull+.99*grip+.3*lap+.04*recover-.41*s*gait-.32*balance*s,weight)
+   aim(elbow,hand,-s*(.12+.23*pull+.35*lap+.23*grip),-1+.99*pull+(1.24+pitch+steer*s*.47)*grip+.78*lap-.04*recover+balance*(1.21-s*.41),
+    .21+pull+.8*seat-.13*recover-.28*s*gait,weight)
+  }
+  const floor=.014-grounded()
+  const settled=.485-hips.getWorldPosition(root).y
+  lift((pelvis===undefined?T.MathUtils.lerp(floor,settled,seat):pelvis-hips.getWorldPosition(root).y)*weight)
+ }
+ return update
+}

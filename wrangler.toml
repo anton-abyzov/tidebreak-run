@@ -1,0 +1,13 @@
+name = "tidebreak-run-example"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = true
+[assets]
+directory = "./dist"
+run_worker_first = ["/ws", "/healthz"]
+[[durable_objects.bindings]]
+name = "MATCH"
+class_name = "TideMatch"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TideMatch"]

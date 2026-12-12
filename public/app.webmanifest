@@ -1,0 +1,36 @@
+{
+  "id": "/",
+  "name": "Tidebreak Run",
+  "short_name": "Tidebreak",
+  "description": "Free roam and a solo or co-op heist across Ocean Drive and Biscayne Bay.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#041923",
+  "background_color": "#041923",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ]
+}

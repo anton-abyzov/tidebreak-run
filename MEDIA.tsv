@@ -1,0 +1,71 @@
+path	SHA-256	source and terms (see ASSETS.md)
+public/art/bank/granite_tile_03-Diffuse.jpg	767fd6e502976bebcd4bcb4f4c48629d4f280c136a3a156981177e453a15d420	Poly Haven CC0 / granite_tile_03
+public/art/bank/granite_tile_03-arm.jpg	d465d0b3d467f108a2fd90a9049a332c15008f920d2b7295deeccea19afaa3c7	Poly Haven CC0 / granite_tile_03
+public/art/bank/granite_tile_03-nor_gl.jpg	8485c30c83bb1be9343b249ea83bb5c3dae01c4fbd190398d4e1f1b8cff73757	Poly Haven CC0 / granite_tile_03
+public/art/bank/metal_plate_02-arm.jpg	79b39fa44756bfabdd3e065e2b4ecd82ccc1d1205bc8ee9f4b487325c22bc8b6	Poly Haven CC0 / metal_plate_02
+public/art/bank/metal_plate_02-nor_gl.jpg	45719e285f32b97c98601cb5ea5c4ae255db4a5978a8742a316dfd60c9411beb	Poly Haven CC0 / metal_plate_02
+public/art/coupe.glb	cdd74db74a83755f1aa72d1d1739bac0a5a64ef04f138fe54479b3eaf8869b92	Higgsfield + game art
+public/art/cover.jpg	bb12550f610f61ed6e591d64c0c2bee779e872da1100515117bdbc3e53fcc1ab	Higgsfield + game art
+public/art/district/Facade006_1K-JPG_Color.jpg	8a29431fa6cf0cbb93bd203ebff799331e11a488e1351b976cc74d6e618426c7	ambientCG CC0 / Facade006
+public/art/district/Facade017_1K-JPG_Color.jpg	2c8d8a3a60bb15a7603ec8082fe00122b7949d41bba040b3648f609bebd19172	ambientCG CC0 / Facade017
+public/art/district/Facade017_1K-JPG_Emission.jpg	6ff118e539e5468545edce29b88c5d60547a7a7260a923ded65903310bfadbd8	ambientCG CC0 / Facade017
+public/art/district/Facade024A_1K-JPG_Color.jpg	624cd6d06c10bb8e068404871204e90e03a8ac5ce843803d2b06e66fc4898c98	ambientCG CC0 / Facade024A
+public/art/district/Facade024A_1K-JPG_Emission.jpg	4f17b0e2e3d5282b59e9923490c3307621226f7298e8b4f00a4b5163c76c034e	ambientCG CC0 / Facade024A
+public/art/district/coast_sand_02-Diffuse.jpg	e376ff8adc46bef2c37e7cd3700cfe14913f1543856c6b9028399e8e1abb59cc	Poly Haven CC0 / coast_sand_02
+public/art/district/coast_sand_02-nor_gl.jpg	0507e5d906661f016628ea58f1fa1b30dac16bda759380c9e54d57e9012ff748	Poly Haven CC0 / coast_sand_02
+public/art/district/coconut.png	d4e2ea0cad0793d516afa6842fc38f3737ea82ca9f498a7b348f3d2686088b76	Higgsfield + game art
+public/art/district/concrete_pavers_02-Diffuse.jpg	01b0b7952cbf158c19d6a80d8e29294bcc50db390baadda1cc5b8f50aa215bd1	Poly Haven CC0 / concrete_pavers_02
+public/art/district/concrete_pavers_02-nor_gl.jpg	2f74baebcd09c0b5cc196d9939253d2563b847a8fdbc79bd308423d436d9f45a	Poly Haven CC0 / concrete_pavers_02
+public/art/district/coral_stone_wall-Diffuse.jpg	2ed0ae88849bec9410930e404b272f31e6f2244ea963a261a914a759cda2b005	Poly Haven CC0 / coral_stone_wall
+public/art/district/coral_stone_wall-arm.jpg	881622a3670e5456e1b11168a97d4b593c3176183fbae4864984a812009f1c8f	Poly Haven CC0 / coral_stone_wall
+public/art/district/coral_stone_wall-nor_gl.jpg	9dbc10e9d96e635f4406630e782e9b4e2c94093521c6ca335ae76b3e1f486dfc	Poly Haven CC0 / coral_stone_wall
+public/art/district/fern-color.jpg	a828a6e7b4c01c826911e2eac4b3afc7457dab7b3b392a31c681ed88b7d50029	Poly Haven CC0 / fern_02
+public/art/district/fern-mask.jpg	4d8c4d57373651e500f1a3b2071cd59d2d9cc031bc30ff73bc8a5d2b2c91571a	Poly Haven CC0 / fern_02
+public/art/district/grass_ground-Diffuse.jpg	bd4f8524889bf2a3f3a5f4a6cd56154cecf71f1f6ae2da16598452e00137dcf0	Poly Haven CC0 / grass_ground
+public/art/district/grass_ground-arm.jpg	9517c5b6a61ec1e2ce73103db5bdf2781a9249e738b1bc65c4fbcbc66b39aa99	Poly Haven CC0 / grass_ground
+public/art/district/grass_ground-nor_gl.jpg	f0de40aadab2a9b3c9999045838804139b34ce52b904ee97c65e06fee370e672	Poly Haven CC0 / grass_ground
+public/art/district/jacaranda-color.jpg	6fe80c1f514ef690cccefb90b7e559fbd1aa9c8935fdc02523cc8ab83c22f7c2	Poly Haven CC0 / jacaranda_tree
+public/art/district/jacaranda-mask.jpg	e040c86c4bd9ce703244e33a6b9cf25d2ac65c618be88178b8be3297f5d41960	Poly Haven CC0 / jacaranda_tree
+public/art/district/leafy_grass-Diffuse.jpg	8a9dc17141b091dedf07f918d7cf436c597be5139c69d1846b48c15ea536719e	Poly Haven CC0 / leafy_grass
+public/art/district/leafy_grass-nor_gl.jpg	5ca16384cad56b74461c1d4598f4b4cdffa55d2198bedd30cf7d4bcd0aefc070	Poly Haven CC0 / leafy_grass
+public/art/district/palm_tree_bark-Diffuse.jpg	941ac069a3150db06902ee8b160e9b5265990e88b812249b8912921b64d51cec	Poly Haven CC0 / palm_tree_bark
+public/art/district/palm_tree_bark-nor_gl.jpg	6ad9b6acb117cd550be678527391fa25870219df30583f9a5486066e8f515b2a	Poly Haven CC0 / palm_tree_bark
+public/art/district/white_plaster_rough_01-Diffuse.jpg	e5dc563cdf9497263de6f52626ba9f11f3719859111be99d2aa2784ff48facdf	Poly Haven CC0 / white_plaster_rough_01
+public/art/district/white_plaster_rough_01-arm.jpg	64ee3651ae576f9bbb6f78bf56b0c986a7a053df2cfc195a704ef7ba6e3aa0b6	Poly Haven CC0 / white_plaster_rough_01
+public/art/district/white_plaster_rough_01-nor_gl.jpg	cf615bb1df744d047350c654cc7046eeeedf01ae232a6c06e0731e8138e738ab	Poly Haven CC0 / white_plaster_rough_01
+public/art/district/white_stucco_02-Diffuse.jpg	ba76572e3f1e7b5397484f0e099bd1fa1c76edddd37685c2d09f3d3a16aafefb	Poly Haven CC0 / white_stucco_02
+public/art/district/white_stucco_02-nor_gl.jpg	6f9d9760c4551ce67e2a536f5aefe8ee2715a04f24a56e3d12afb2c996902b50	Poly Haven CC0 / white_stucco_02
+public/art/finishes/asphalt_02-Diffuse.jpg	271a039c84a3d8da2a17d9fdffdbe74e6a4355cc959111d0e5749290d5817cf1	Poly Haven CC0 / asphalt_02
+public/art/finishes/asphalt_02-arm.jpg	8a42f436b7ecc298e8b7f3b092b858d03faae7d73dc92664b9f69965834744aa	Poly Haven CC0 / asphalt_02
+public/art/finishes/asphalt_02-nor_gl.jpg	7dfe37159e6c91e793c4c8fabcc712324e7e8d05f6ba31d219039478a50fd7c5	Poly Haven CC0 / asphalt_02
+public/art/finishes/coast.jpg	6c0f5e160b7c875f57c5b0bfcd98d84ed14dbe10ba9e1a52bef5513ba189339e	Baked district / game art with generated content
+public/art/finishes/granite_tile-Diffuse.jpg	7c0ffab63c0a654d4955e15ae21b9d81b72e967dc541b863d1a2cc88d66fd3bb	Poly Haven CC0 / granite_tile
+public/art/finishes/granite_tile-arm.jpg	b1a748fa7f679b9b8e4a0d37915ff710dc09e9fdc43d83995b8f5981cfcb734f	Poly Haven CC0 / granite_tile
+public/art/finishes/granite_tile-nor_gl.jpg	c69b3e9b73a41c08bb928033a7a62fcb2d32bcef0f5ccaa59059a4dd4b71c39b	Poly Haven CC0 / granite_tile
+public/art/finishes/kloofendal.hdr	fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798	Poly Haven CC0 / kloofendal_48d_partly_cloudy_puresky
+public/art/finishes/marble_01-Diffuse.jpg	3d41ebc1c75db380a6044a431fef3c434b145f64cc9ad6006454433627467847	Poly Haven CC0 / marble_01
+public/art/finishes/marble_01-arm.jpg	56a64d8acc5389486dbf1a8052b63a02cf7bd1f13b510d26d36dfc07b5bdcb7d	Poly Haven CC0 / marble_01
+public/art/finishes/marble_01-nor_gl.jpg	17c2f3dba838eaaceceaadc6896c6924359f325c05e2d9c4d6921eed5121e7b8	Poly Haven CC0 / marble_01
+public/art/finishes/qwantani_sunset_puresky-tonemapped.jpg	9671486195470b7e974e4f5fc0ce05e08505f57295e03e203742b42ab01f427c	Poly Haven CC0 / qwantani_sunset_puresky
+public/art/finishes/shade.jpg	5302091f3369d18b05432caca60fabd8f6a5aae5af2326d1f8bbc7cfeff76e5f	Baked district / game art with generated content
+public/art/finishes/terrazzo_tiles-Diffuse.jpg	ed1713d144c5b28c9511bad43dada9fc4776cc40b5766f81055d6ae49f64a989	Poly Haven CC0 / terrazzo_tiles
+public/art/finishes/terrazzo_tiles-arm.jpg	df6615f5449b54450df33884cb8141ee43b15451d3294ac163a477f6be83ce01	Poly Haven CC0 / terrazzo_tiles
+public/art/finishes/terrazzo_tiles-nor_gl.jpg	033f8d6b1961cafe97b0eb6746a3f40739ddd89d58ba51b0cd8e1d327e2d4989	Poly Haven CC0 / terrazzo_tiles
+public/art/finishes/tradewind.jpg	ae19fc44d0e11711cdce5064a273276b20804d1484b6b54d6ef7e37117447c7d	Higgsfield + game art
+public/art/launch.glb	949719f25051fcca3c4a156247fe57c0e76fd1a75b70383ecc1f9675c93e4ab2	Original launch / game art + Poly Haven wooden_planks CC0
+public/art/masonry/brick-color.jpg	903fd3227dbd33a09b64c6b99ce001975e1ef21ffa2771ed6a5b672d9cc82d24	Poly Haven CC0 / large_red_bricks
+public/art/masonry/brick-normal.jpg	e74ad5161a8c6420629594e24e885abf6e63aade6ca782da0c0429b411c1a3bf	Poly Haven CC0 / large_red_bricks
+public/art/masonry/brick-relief.jpg	1564628ebb392edbce2343fb1432f7810582ac2d6ee17d598fb56a0f0290542d	Poly Haven CC0 / large_red_bricks
+public/art/masonry/concrete-color.jpg	e7a5595c6d2b515a99a589c42e57b69a7fa9192d30b0df102816fa528cd14d35	Poly Haven CC0 / see masonry/credits.txt
+public/art/masonry/concrete-normal.jpg	62921819f650d7fdf143c877c7831597509e8683efc7df91e1ff7491683ada31	Poly Haven CC0 / see masonry/credits.txt
+public/art/masonry/concrete-relief.jpg	cacaac339d561e4b22ff56ddf2bc830d67a61cb66117dd30ccfb951f859564d5	Poly Haven CC0 / see masonry/credits.txt
+public/art/runner-teal.glb	449c203d7204c577db79a7d5c821a646b30e2040f3d01466e34e7c99c6450897	Higgsfield + game art + MakeHuman CC0 / runner-sources.txt
+public/art/runner.glb	1a8a1dc40fe2a147246883f81ccae0867599a6071d36eacff35b3cd6c920fd13	Higgsfield + game art + MakeHuman CC0 / runner-sources.txt
+public/art/shop.webp	8041ecd569008347c7b0b0dfb5593919be5b755b4cbbeb375acdb3ec7112aaa5	Higgsfield + game art
+public/art/water-normal.jpg	718614770e89267ae40db947fc06beac1fd127b4b086e359421202e0f9718f67	Original / tools/waves.py / game art
+public/art/water.jpg	3d4bf1b14049dd0e98726ce444d79ed58c720ef8212107e89172813937009c04	Higgsfield + game art
+public/icon-192.png	8e5bb56fbed33295c5d7b0de18a0f07bde77522e2dfb99d59b69f69b62c0a2c6	Original icon / game art
+public/icon-512.png	db6f766df536a5dc23c93d09a87b395fd0ade07d8be6d8ec168fad7bf042d1db	Original icon / game art
+public/icon.svg	879fb251712d628616188340a992293742be0fb7276d89eeef1048a1b5ff34de	Original icon / game art
+public/title.woff2	b58672f4b405724353d140e19cfead74fefc9004271e846d4884cd9b76f36dbf	SIL OFL 1.1 / Barlow Condensed
+public/ui.woff2	6bb2b2645ba5eeaecf56322c543fa3a75b87b927977b9c03b1dabc4205089120	SIL OFL 1.1 / DM Sans

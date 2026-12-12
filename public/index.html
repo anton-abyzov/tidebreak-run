@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#041923">
+ <meta name="description" content="Race from Tide Bank to Biscayne Bay in a browser heist. Play solo with an AI partner or invite a friend.">
+ <title>Tidebreak Run • Biscayne Nights</title>
+ <link rel="apple-touch-icon" href="/icon-192.png">
+ <link rel="manifest" href="/app.webmanifest">
+ <link rel="icon" type="image/svg+xml" href="/icon.svg">
+ <link rel="stylesheet" href="/style.css?v=1836.1">
+ <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body>
+ <main id="home">
+  <header>
+   <svg aria-hidden="true" width="53" height="32" viewBox="0 0 53 32" fill="currentColor">
+    <path d="M0 26 16 5h9L9 26zm14 0L30 5h9L23 26zm14 0L44 5h9L37 26z"/>
+   </svg>
+   BISCAYNE &nbsp; / &nbsp; FL
+  </header>
+  <section>
+   <h1>TIDEBREAK<br><em>RUN</em><i></i></h1>
+   <p id="tag">Explore Miami alone or invite a friend.</p>
+   <form id="play">
+    <label>CALLSIGN<input id="alias" maxlength="14" placeholder="Enter your name" autocomplete="off" spellcheck="false"></label>
+    <label id="codebox" hidden>ROOM CODE<input id="room" maxlength="6" placeholder="6 characters" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <button id="roam">Free Roam · Alone</button>
+    <button id="solo">Heist with Rio AI</button>
+    <button id="duo">Co-op Roam</button>
+    <button id="go">Host heist</button>
+    <button type="button" id="exitInvite" hidden>Return to street</button>
+    <button type="button" id="toggle">Join with code</button>
+   </form>
+   <div hidden id="lobby">
+    <small>ROOM CODE</small>
+    <div id="invite"></div>
+    <button id="share" hidden>Invite a friend</button>
+    <button id="copy">Copy invite link</button>
+    <p>Waiting for your partner…</p>
+   </div>
+   <nav class="codeLinks" aria-label="Open source"><a target="_blank" rel="noopener noreferrer" href="https://github.com/anton-abyzov/tidebreak-run">Source ↗</a><a href="https://github.com/anton-abyzov/tidebreak-run/archive/refs/heads/main.zip">Download ZIP</a><a target="_blank" rel="noopener" href="/prompts.html">Prompts ↗</a></nav>
+   <div id="padHome"></div><div id="error" role="status"></div>
+  </section>
+  <footer><b></b> SOLO + CO-OP &nbsp; / &nbsp; ONLINE</footer>
+ </main>
+ <button id="sound" aria-label="Toggle audio" aria-pressed="true">♫ &nbsp; Sound on</button>
+ <button id="help" aria-label="Controls and menu" title="Controls and menu (H)">?</button>
+ <dialog id="guide">
+  <div class="guideHead"><small>TIDEBREAK RUN</small><button id="dismiss">Close</button></div>
+  <nav class="codeLinks" aria-label="Open source"><a target="_blank" rel="noopener noreferrer" href="https://github.com/anton-abyzov/tidebreak-run">Source ↗</a><a href="https://github.com/anton-abyzov/tidebreak-run/archive/refs/heads/main.zip">Download ZIP</a><a target="_blank" rel="noopener" href="/prompts.html">Prompts ↗</a></nav>
+  <h2>Controls</h2>
+  <div class="guideHead" id="destinations"><button id="street">Return to street</button><button id="menu">Game modes</button></div>
+  <strong id="padStatus"></strong>
+  <output id="telemetry"></output>
+  <details id="binding"><summary>Controller setup · remap a button or stick</summary>
+   <p>Press or move a control to see its number above. Select an action, choose Learn, then press the button or move that axis. Use Reset to restore defaults.</p>
+   <select aria-label="Action" id="mapping"></select><div class="guideHead"><button id="learn">Learn</button><button id="calibrate">Center sticks</button><button id="restore">Reset</button></div><output id="feedback"></output>
+  </details>
+  <p>Options or H opens this guide. Circle closes it. With the guide open, press Triangle for the street or Square for game modes.</p>
+  <table>
+   <thead><tr><th>Action</th><th>Keyboard</th><th>Controller</th></tr></thead>
+   <tbody>
+    <tr><td>Map / select</td><td>M / ← →</td><td>Touchpad click, Share or ↓ / ← →</td></tr>
+    <tr><td>Unlock / enter</td><td>E</td><td>Triangle</td></tr>
+    <tr><td>Move / steer</td><td>WASD</td><td>Left stick</td></tr>
+    <tr><td>Jump on foot</td><td>J</td><td>Cross</td></tr>
+    <tr><td>Orbit</td><td>Drag / arrows</td><td>Right stick</td></tr>
+    <tr><td>Zoom</td><td>Scroll / + −</td><td>D-pad ← / →</td></tr>
+    <tr><td>Portrait / views</td><td>V / C</td><td>D-pad ↑ / R3</td></tr>
+    <tr><td>Turn head</td><td>Q / Z</td><td>Use keyboard</td></tr>
+    <tr><td>Pulse band</td><td>Hold F / Space</td><td>Hold R2</td></tr>
+    <tr><td>Pulse / Surge</td><td>1 / 2</td><td>L1 / R1</td></tr>
+    <tr><td>Recharge</td><td>R</td><td>Square</td></tr>
+    <tr><td>Gas / brake</td><td>W / S</td><td>R2 / L2</td></tr>
+    <tr><td>Garage / credits</td><td>G</td><td>L3</td></tr>
+    <tr><td>Street job / replay</td><td>2 at rest</td><td>R1 at rest</td></tr>
+    <tr><td>Rear view in car</td><td>V</td><td>D-pad ↑</td></tr>
+    <tr><td>Boost</td><td>Hold F</td><td>Cross</td></tr>
+    <tr><td>Enter / exit</td><td>E</td><td>Triangle</td></tr>
+    <tr><td>Guide</td><td>H / Esc</td><td>Options</td></tr>
+   </tbody>
+  </table>
+  <small>TIDE BANK</small>
+  <p>Choose the Gallery or Atrium on the map. Walk to its ring. Hold E or Triangle once at the Gallery, twice at the Atrium. The clock starts inside. Stay at the bank entrance to recover. Hold Pulse to tag the nearest drone automatically. Surge uses more energy. Your wristband recharges when empty.</p>
+  <p>Stand on your color until both rings fill. Run to the coupe. In solo, Rio takes the teal ring and you drive both vehicles. In co-op, the passenger boosts and takes the helm at the marina. Cross all four gates.</p>
+  <small>LAST LIGHT &nbsp; / &nbsp; OPTIONAL STREET JOB</small>
+  <p>Get everyone into the stopped coupe. Press 2 or R1, or tap Last Light to stage a fresh car at Ocean Court. Bring Mara’s last film reel to the pier in 45 seconds. Hold gas to follow the bends. Steering overrides the assist. Drive through both gold arches. A movie police cruiser follows you after the first. Use V or D-pad up to look back and again to return.</p>
+  <p>Brake inside the gold zone at Pier Cinema. Each player earns 400 CR plus up to 800 CR for an undamaged car. Leaving the coupe or timing out ends the take unpaid. Stop and press 2 or R1 for another take. Earn CR through gameplay only. This browser remembers your balance on this host. A second simultaneous player using the same wallet plays as a room guest. CR have no cash value.</p>
+  <p>G or L3 opens the garage. Park to repair dents, choose a wristband finish or refill energy on a heist. Use ↑ / ↓ and Enter or Cross to select. Circle or Esc closes. Free recharging and new runs are always available. Timers keep running.</p>
+  <small>FREE ROAM</small>
+  <p>Run to the red coupe. Press E or Triangle at the door to take the wheel. In Co-op Roam the first player drives. The other can ride along when the car stops. Use M or D-pad down to locate the car. On foot, cycle C or R3 to the fourth view for the beach. Move to return.</p>
+  <p>Steer through gaps between bollards to roll up the sloped paving. Raised curbs stop the car. Puddles reduce grip. Hit a cone to see the bodywork react. Brake to a full stop, then use E or Triangle to step out. Release and brake again to reverse. R or Square straightens the car.</p>
+  <p>In Game modes use Cross for the heist with Rio AI, Square to host a heist, Triangle for Free Roam alone or Circle to host Co-op Roam. Only a heist with Rio has an AI partner. On foot, push up to run into the view. Orbit with the right stick or drag to change direction. R3 or C resets the view. In a vehicle, left and right steer relative to the car.</p>
+  <p>Touch players can drag to look and pinch to zoom. The mission clock keeps running with this guide open.</p>
+  <div class="guideHead"><button id="music">Music on</button><button id="master">Sound on</button></div>
+ </dialog>
+ <dialog id="districtMap" aria-labelledby="mapTitle">
+  <div id="chart"></div>
+  <section>
+   <div class="guideHead"><small>MIAMI   /   DISTRICT MAP</small><button id="closeMap">Resume</button></div>
+   <h2 id="mapTitle"></h2>
+   <div id="approaches">
+    <svg viewBox="0 0 300 110" role="img" aria-label="Plaza detail, gallery left and atrium right">
+     <path fill="#123843" d="M24 14H276V106H24Z"/>
+     <path fill="none" stroke="#39616b" stroke-width="1" d="M24 49H276M24 78H276M55 14V106M115 14V106M185 14V106M245 14V106"/>
+     <path fill="none" stroke="#aec1bd" stroke-width="6" d="M24 106V9H72M108 9H192M228 9H276V106"/>
+     <path stroke="#ff876a" stroke-width="6" d="M72 9H108"/><path stroke="#69ffe9" stroke-width="6" d="M192 9H228"/>
+     <g fill="none" stroke="#ffe599" stroke-width="2"><circle cx="90" cy="26" r="12"/><circle cx="210" cy="26" r="12"/><path id="plazaWay" stroke-dasharray="5 4"/></g>
+     <g id="plazaMe"><circle r="10" fill="#071923"/><circle r="6" fill="#69ffe9"/></g>
+    </svg>
+    <div class="guideHead"><button id="gallery">West · Gallery</button><button id="atrium">East · Atrium</button></div>
+   </div>
+   <p id="mapGoal"></p>
+   <small id="mapProgress"></small>
+   <progress id="routeProgress" max="1"></progress>
+   <div class="legend">▲ You　<span>● Partner</span>　◎ Goal</div>
+   <div id="mapKeys"></div>
+  </section>
+ </dialog>
+ <dialog id="garage" aria-labelledby="pitTitle">
+  <div class="guideHead"><small>OCEAN DRIVE / 01</small><button id="pitClose">Close</button></div>
+  <div class="pitHead"><h2 id="pitTitle">Garage</h2><strong id="pitBalance"></strong></div>
+  <div id="pitSave"></div><div id="pitResult"></div>
+  <div id="services"></div>
+  <output id="pitNote" role="status"></output>
+  <p>↑ ↓ Choose · Enter / Cross Select · Esc / Circle Close<br>Timers keep running. Free recharge and replay are always available.</p>
+ </dialog>
+ <div hidden id="hud">
+  <button id="wallet" aria-haspopup="dialog"><b id="balance">0 CR</b><span id="pitLabel">G / Garage</span></button>
+  <span id="focusHint" hidden>Click the game to resume controller input</span>
+  <button id="exitRoom">Street</button>
+  <button id="job" hidden>Last Light</button>
+  <button id="openMap" aria-label="District map (M)">Map</button>
+  <div id="markers"></div>
+  <div id="mission"><small id="phase"></small><strong id="task"></strong><span id="hint"></span></div>
+  <div id="stats">
+   <button id="portrait" title="Portrait (V)" aria-label="Portrait view" aria-keyshortcuts="v">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round">
+     <circle cx="12" cy="9" r="4"/><path d="M4 21a8 7 0 0 1 16 0M2 7V2h5M17 2h5v5"/>
+    </svg>
+   </button>
+   <button id="camera" title="Reset or cycle camera (C)" aria-label="Switch camera" aria-keyshortcuts="c">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round">
+     <path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
+     <circle cx="12" cy="13" r="4"/>
+    </svg>
+   </button>
+   <div><strong id="time"></strong><small id="pot"></small></div>
+  </div>
+  <div id="look"><span>Drag to orbit · Scroll to zoom · C reset · V portrait</span><span>Drag to orbit · Pinch to zoom</span></div>
+  <div id="crew">
+   <div><span id="name0"></span><b id="role0"></b></div>
+   <div><span id="name1"></span><b id="role1"></b></div>
+  </div>
+  <div id="gauge"><div id="boost" hidden>BOOST ACTIVE</div><div id="gear"></div></div>
+  <div id="flash" role="status"></div>
+  <div id="touch">
+   <div id="stick" aria-label="Movement pad"><i></i></div>
+   <div id="actions">
+    <button id="jump" data-k="j" hidden>Jump</button>
+    <button id="mode" data-k="2">Surge</button>
+    <button id="charge" data-k="r">Refill</button>
+    <button id="brake" data-k="s" hidden>Brake</button>
+    <button id="action" data-k="f">Pulse</button>
+    <button id="gas" data-k="w" hidden>Go</button>
+   </div>
+  </div>
+ </div>
+ <div id="veil" hidden>
+  <section>
+   <small id="result"></small>
+   <h2 id="headline"></h2>
+   <p id="details"></p>
+   <button id="again">Run it back</button>
+   <button id="shareResult">Share result</button>
+   <button id="leave">Leave for street</button>
+  </section>
+ </div>
+ <script type="module" src="/game.js?v=1836.1"></script>
+</body>
+</html>

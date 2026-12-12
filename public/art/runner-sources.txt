@@ -1,0 +1,31 @@
+Tidebreak Run character update
+
+Both runners retain the earlier project's clothed torso, gloves, trousers,
+shoes, skeleton, Idle and Run tracks. Helmet triangles were removed. Each
+glTF contains a fitted head and neck, a new collar lining, textured eyes,
+brows, lashes, hair, and face and neck normal maps. The app adds a relative
+eyelid morph at load time. Only head and neck UV islands are retained in
+the skin images.
+
+CC0 head mesh (hm08), high-poly eyes and brown eye texture
+MakeHuman Community, Data Collection AB, Joel Palmius and Jonas Hauquier
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data
+https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/data/3dobjs/base.obj
+
+CC0 short02 and short01 hair, eyebrow005, eyelashes01
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+
+CC0 skin textures by Toigo (light male freckles) and Mindfront
+(Aksel normals and African middle-age albedo and normals)
+https://static.makehumancommunity.org/assets/assetpacks/skins02.html
+
+CC0 terms at https://creativecommons.org/publicdomain/zero/1.0/
+
+Fidelity revision
+Original procedural work on the assets above includes a fitted collar
+binding, neck and jaw shaping, stubble, skin grain, and tapered hair
+strands sampled from the fitted hair. Both jackets now carry woven
+ripstop detail, stitched stripe edging and an adjusted roughness atlas.
+The runtime moves the irises within their own UV islands, narrows the
+lids during a run and varies the two runners' blink and gaze timing.
+No additional third-party assets were introduced in this revision.

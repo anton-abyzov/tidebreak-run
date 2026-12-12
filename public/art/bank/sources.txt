@@ -1,0 +1,18 @@
+Tide Bank courtyard and vault finishes. December 12, 2026.
+Poly Haven CC0 1.0. https://polyhaven.com/license
+Original 1K JPEGs checked against Poly Haven file API MD5. Resized to 768 pixels with sips at JPEG quality 84.
+
+Granite Tile 03 Charlotte Baglioni https://polyhaven.com/a/granite_tile_03
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/granite_tile_03/granite_tile_03_diff_1k.jpg 00d37a8ed649c60d5d9f3f6d740e3bfb
+Delivered SHA-256 767fd6e502976bebcd4bcb4f4c48629d4f280c136a3a156981177e453a15d420
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/granite_tile_03/granite_tile_03_arm_1k.jpg d89e9410243f41dfd4a31bb2c15585fd
+Delivered SHA-256 d465d0b3d467f108a2fd90a9049a332c15008f920d2b7295deeccea19afaa3c7
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/granite_tile_03/granite_tile_03_nor_gl_1k.jpg 446391b39eec599447a4ab8b9ca35eaf
+Delivered SHA-256 8485c30c83bb1be9343b249ea83bb5c3dae01c4fbd190398d4e1f1b8cff73757
+Metal Plate 02 Rob Tuytel https://polyhaven.com/a/metal_plate_02
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate_02/metal_plate_02_arm_1k.jpg ff6e0499763d76c76b1568b16f5f93f6
+Delivered SHA-256 79b39fa44756bfabdd3e065e2b4ecd82ccc1d1205bc8ee9f4b487325c22bc8b6
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate_02/metal_plate_02_nor_gl_1k.jpg ce8198004fd9409f592a7f024be0c01e
+Delivered SHA-256 45719e285f32b97c98601cb5ea5c4ae255db4a5978a8742a316dfd60c9411beb
+
+The entrance uses the existing Tidebreak Run Higgsfield café interior behind tinted glazing. Additional ambient shading, light pools, metalwork and portal geometry are original procedural game assets.
