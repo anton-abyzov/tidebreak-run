@@ -122,7 +122,8 @@ function express(actor,p,r,dt,index){
  }
  const focus=p.aim||p.touch&&t-p.touch.t<.48
  if(focus)glance*=.15
- actor.pose.encounter(p,dt,t,{shock,stagger,fear,glance,relief,arrest,detain,coach})
+ const cargo=p.touch?.kind==='push'&&r.objects?.find(o=>o.kind===p.touch.target&&['cooler','cart'].includes(o.kind))
+ actor.pose.encounter(p,dt,t,{shock,stagger,fear,glance,relief,arrest,detain,coach,cargo})
  actor.emote(dt,glance,relief+.47*shock,Math.max(fear,arrest?.74:0,officer?.39:0),
   Math.max(shock,stagger,focus?.66:0,detain?.59:0),shock*.85)
 }

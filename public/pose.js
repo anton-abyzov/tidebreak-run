@@ -359,6 +359,31 @@ export function setupPose(body,index,civilian=false){
  // for pedestrians, after the world has resolved their actual ground level.
  const contact=new V(),offset=new V(),stepPoint=new V()
  const support=[new V(),new V()]
+ // Lock a point on the rotating lid, slat or handle at the start of a
+ // push. The host's circles remain the authority for timing and clearance.
+ const rim=new V()
+ let rimTime
+ function cargoGrip(o,tap){
+  if(rimTime!==tap.t){
+   rimTime=tap.t
+   const cooler=o.kind==='cooler',a=(tap.a??Math.PI-body.rotation.y)-o.a
+   const x=-Math.sin(a),z=Math.cos(a)
+   // Half-extents from the moulded lid and upper slats. Allow for the
+   // distance between the wrist solver's palm centre and curled fingers.
+   const w=cooler?.2815:.3465,d=cooler?.3355:.491
+   const side=Math.abs(x)*d>Math.abs(z)*w
+   if(!cooler&&!side&&z>0)rim.set(T.MathUtils.clamp(x*.53/z,-.235,.235),1.124,.578)
+   else{
+    const scale=1/Math.max(Math.abs(x)/w,Math.abs(z)/d)
+    rim.set(x*scale,(cooler?.634:.701),z*scale)
+    if(side)rim.z=T.MathUtils.clamp(rim.z,-d+.056,d-.056)
+    else rim.x=T.MathUtils.clamp(rim.x,-w+.054,w-.054)
+    rim.x+=x*.026;rim.z+=z*.026
+   }
+  }
+  offset.copy(rim).applyAxisAngle(up,-o.a)
+  offset.x+=o.x;offset.z-=o.s;offset.y+=surfaceHeight(o.x,o.s)
+ }
  let lastTouch,aimBlend=0,raiseBlend=0,eyesTurn=0,signal=0
  function additive(bone,axis,rad){
   if(Math.abs(rad)<.00001)return
@@ -397,6 +422,11 @@ export function setupPose(body,index,civilian=false){
   const extend=pulse(t,.105,.27,.312,.574)
   const hand=tap?.side===-1?1:-1
   const miss=tap?.kind==='miss',reach=tap?.kind==='reach'
+  const cargo=a.cargo
+  if(cargo)cargoGrip(cargo,tap)
+  else rimTime=undefined
+  const push=cargo?pulse(t,.035,.248,.327,.663):0
+  const low=cargo?push*smooth(body.position.y+1.06-offset.y,0,.32):0
   const drive=extend*(miss?.7:reach?.65:1)
   const ready=coach&&!detain?.63:0
   const guard=Math.max(shock,fear*.65,ready*(1-touch))
@@ -414,17 +444,17 @@ export function setupPose(body,index,civilian=false){
   const sideMotion=Math.sin(time*4.7+index*2.1)
   const wind=.041*sideMotion
   const twist=.29*draw-.32*release-hand*(.29*drive-.19*load)+.16*aimed
-  const bend=.26*shock+.17*fear+.09*relief+.19*stagger+.24*drive-.08*load
+  const bend=.26*shock+.17*fear+.09*relief+.19*stagger+.24*drive-.08*load+.51*low+.106*push
    +.18*release-.1*draw-.085*recoil+.04*aimed
   additive(spine,right,bend)
   additive(chest,up,twist)
   additive(spine,roll,.17*stagger+.048*sideMotion*fear+.057*draw)
   additive(neck,up,eyesTurn-.62*twist)
-  additive(neck,right,.22*shock-.22*fear+.19*relief-.53*bend+.079*raiseBlend)
+  additive(neck,right,.22*shock-.22*fear+.19*relief-.53*bend+.079*raiseBlend+.24*low)
   if(touch>.001||stagger>.01||shock>.01){
    const shift=pivots.get(hips).position
-   shift.y-=100*(.084*load+.089*drive+.034*touch+.09*stagger+.043*shock)
-   shift.z+=100*(.132*drive-.034*load-.083*stagger)
+   shift.y-=100*(.084*load+.089*drive+.034*touch+.09*stagger+.043*shock+.143*low)
+   shift.z+=100*(.132*drive-.034*load-.083*stagger+.162*low+.058*push)
    shift.x+=100*(.052*hand*drive+.054*stagger)
   }
   if(guard>.001){
@@ -454,16 +484,16 @@ export function setupPose(body,index,civilian=false){
    }
    palm(-hand,-hand*.21,1.23+.14*load,.215+.10*load,touch,.22)
    const rest=contact.set(hand*.25,1.19+.176*load,.206+.056*load).applyQuaternion(base).add(body.position)
-   offset.set(tap.x,tap.y,-tap.s)
+   if(!cargo)offset.set(tap.x,tap.y,-tap.s)
    if(Number.isFinite(offset.lengthSq()))rest.lerp(offset,extend)
    update.grip(hand,rest,touch,offset)
    // A few centimetres of weight at the toe bridge interpolation error.
    // Replant both legs against their stationary anchors below.
    if(!miss&&extend>0){
-    offset.clampLength(0,.087).applyQuaternion(inverse)
+    offset.clampLength(0,cargo?.224:.087).applyQuaternion(inverse)
     pivots.get(hips).position.addScaledVector(offset,100*extend)
    }
-   gloves[hand>0?0:1]=.035+.166*load
+   gloves[hand>0?0:1]=.035+.166*load+(cargo?.48*push:0)
   }
   if(signal>.001){
    palm(-1,-.218,1.47+wind,.456,signal,.026)
@@ -477,7 +507,7 @@ export function setupPose(body,index,civilian=false){
    for(const [j,s] of [1,-1].entries()){
     const front=hand===s
     const plant=pulse(t,.018,.181,.433,.712)
-    const stride=front?.226*plant:0
+    const stride=front?(.226+(cargo?.185:0))*plant:0
     const arc=front?.076*4*plant*(1-plant):0
     stepPoint.set(s*.045*plant,arc,stride).applyQuaternion(base)
     if(touch>.001)stepPoint.add(support[j])
