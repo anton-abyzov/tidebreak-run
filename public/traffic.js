@@ -24,6 +24,9 @@ export const crossings=[55,126,195]
 // of the marked film bay for the coupe to come to a full stop.
 export const firstWalk=crossings[0]+3.5
 export const driveways=[40,72,110,143,176,207]
+// The Gallery entrance palm sits by the parapet. Keep the two paths
+// between the gate and the street clear in both the scene and simulation.
+export const palmOffset=(side,s)=>side<0&&s<30?12.02:10.3
 export const pavements=[-1,1].map(side=>{
  const occupied=crossings.map(s=>({s,r:2.45,kind:'signal'}))
  for(const s of driveways)occupied.push({s,r:6.24,kind:'driveway'})

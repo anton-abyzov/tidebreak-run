@@ -4,18 +4,20 @@ import {patina} from './art/bank/finishes.js'
 
 // Static stone, bronze and enamel are merged by finish across both courts.
 // All dimensions below are metres. Positive station s is negative world Z.
-export function addCourt(scene,low){
+export function addCourt(scene,low,loader=new T.TextureLoader()){
  const root=new T.Group(),batches=new Map(),routes=[]
  root.name='Tide Bank • street entrances'
  root.visible=false
  scene.add(root)
- const loader=new T.TextureLoader()
- function granite(channel){
-  const t=loader.load('/art/bank/granite_tile_03-'+channel+'.jpg')
+ // Match the district's sampler state so cloned textures can share a GPU
+ // upload as well as the source image. Tiling stays in the mesh UVs.
+ function tile(path,color=true){
+  const t=loader.load(path)
   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=low?2:6
-  if(channel==='Diffuse')t.colorSpace=T.SRGBColorSpace
+  t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace
   return t
  }
+ const granite=channel=>tile('/art/bank/granite_tile_03-'+channel+'.jpg',channel==='Diffuse')
  const stone=new T.MeshStandardMaterial({vertexColors:true,map:granite('Diffuse'),normalMap:granite('nor_gl'),
   normalScale:new T.Vector2(.46,.46),roughnessMap:granite('arm'),roughness:.77})
  const metal=patina(new T.MeshStandardMaterial({vertexColors:true,metalness:.61,roughness:.24}),.105)
@@ -198,9 +200,7 @@ export function addCourt(scene,low){
  for(const k of [-1,1])for(let j=0;j<3;j++)box(light,warm,k*(5.97+j*.219),5.62+j*.175-.175,17.351,2.85-j*.46,.037,.061)
  // The west arcade turns the corner behind the last rail shoe. The
  // hotel screen below has its own deep piers and slab fronts.
- const facade=loader.load('/art/district/Facade024A_1K-JPG_Color.jpg')
- facade.colorSpace=T.SRGBColorSpace;facade.wrapS=facade.wrapT=T.RepeatWrapping
- facade.anisotropy=low?2:6
+ const facade=tile('/art/district/Facade024A_1K-JPG_Color.jpg')
  const hotel=new T.MeshStandardMaterial({map:facade,metalness:.19,roughness:.47})
  const skin=[]
  function elevation(x,y,s,width,height,ry){
@@ -224,9 +224,8 @@ export function addCourt(scene,low){
  box(stone,0xffe3b6,-24.76,.138,27.17,22.22,.558,5.33)
  // Inlaid avenues, low raised beds and folded fan leaves fill the
  // foreground outside the vault lanes. Both sides share one foliage draw.
- const foliage=new T.MeshLambertMaterial({map:loader.load('/art/district/fern-color.jpg'),
-  alphaMap:loader.load('/art/district/fern-mask.jpg'),alphaTest:.35,side:T.DoubleSide,vertexColors:true})
- foliage.map.colorSpace=T.SRGBColorSpace
+ const foliage=new T.MeshLambertMaterial({map:tile('/art/district/fern-color.jpg'),
+  alphaMap:tile('/art/district/fern-mask.jpg',false),alphaTest:.35,side:T.DoubleSide,vertexColors:true})
  foliage.emissive.setRGB(.019,.036,.008)
  const xyz=[],rgb=[],uvs=[],indices=[]
  function fan(x,y,s,size,phase){

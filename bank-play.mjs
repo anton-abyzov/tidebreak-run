@@ -87,8 +87,8 @@ try{
  if(pair)partner=await join(a.auth.code)
  await until(()=>a.r.stage==='roam'&&!a.r.paused,'street')
  const run=a.r.run,initial=a.r.players.map(p=>p.bank)
- report('start',{route,pair,version:a.r.streetVersion})
- check(a.r.streetVersion===1843,'Old host')
+ report('start',{route,pair,version:a.r.streetVersion,build:a.r.streetBuild})
+ check(a.r.streetVersion===1843&&a.r.streetBuild==='1.4.1','Old host')
  await Promise.all([approach(a,0),...(pair?[approach(partner,1)]:[])])
  await until(()=>a.r.entry?.route===route,'crew together')
  if(route==='atrium'){

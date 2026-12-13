@@ -14,7 +14,8 @@ import {props,pavements,parkingOffset} from './traffic.js'
 import {addQuay,terminatePaint} from './quay.js'
 import {clearPoint} from './traverse.js'
 import {parkedBodies} from './impact.js'
-import {surfaceHeight,innerCurb} from './curbs.js'
+import {surfaceHeight} from './curbs.js'
+import {stepHeight} from './pose.js'
 import {setupSpray} from './spray.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {coatStreet,lacquer,detailWheels} from './street.js'
@@ -169,7 +170,7 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
   mesh(scene,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true}),x,y,-s).castShadow=false
  }
- const court=addCourt(scene,low)
+ const court=addCourt(scene,low,textureLoader)
  const {doors,update:bankUpdate,group:lobby}=addInterior({scene,low,box,mesh,mat,sign,surface,loader:textureLoader})
  const forecourt=addApproach(scene,low,textureLoader)
  const atmosphere=coastline(scene,textureLoader,low)
@@ -267,13 +268,6 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
  lacquer(car.getObjectByName("Body"),streetLight.coast,textureLoader)
  detailWheels(wheels,low)
  const fleet=finishFleet({car,parked,boat,low,coast:streetLight.coast,loader:textureLoader,patrol})
- // Anticipate a step up before the supporting foot reaches a square curb.
- // On a dropped crossing, follow the physical ramp instead.
- function stepHeight(x,s){
-  const dx=x-lane(s),edge=Math.abs(dx)-innerCurb
-  if(edge>=0||edge<-.38)return surfaceHeight(x,s)
-  return surfaceHeight(lane(s)+Math.sign(dx)*(innerCurb+.01),s)*T.MathUtils.smoothstep(edge,-.38,0)
- }
  const updateSpray=setupSpray(scene,low)
  const vehicles=setupVehicles({scene,car,low,props})
  const fleetImpact=setupFleetImpact({parked,patrol,car,low})
@@ -571,11 +565,10 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
   const companion=people[1-me].body.position
   const portraitBias=ride||r.roam?0:limit(narrow*.42,0,.48)*limit(1-Math.abs(companion.z-center.z)/9,0,1)
   const framingX=center.x+limit(companion.x-center.x,-5,5)*portraitBias
-  // The Gallery has a palm just behind the fence. Ease the default
-  // shoulder past the trunk before the supporting hand reaches the rail.
+  // Follow both Gallery lanes on the same side of the entrance palm.
+  // A single shoulder line keeps the lens clear on long portrait booms.
   const reveal=courtApproach&&self.x<0?T.MathUtils.smoothstep(Math.abs(bankPan),2.42,3.13)*T.MathUtils.smoothstep(self.s,21,24):0
-  const dolly=self.x< -10.25?-12.63:-8.62
-  const targetX=T.MathUtils.lerp(framingX-Math.sin(aim)*boom+Math.cos(aim)*shoulder,dolly,reveal)
+  const targetX=T.MathUtils.lerp(framingX-Math.sin(aim)*boom+Math.cos(aim)*shoulder,-9.32,reveal)
   const targetZ=center.z+Math.cos(aim)*boom+Math.sin(aim)*shoulder
   const damping=(jump&&!justSeated&&!boardingLast&&!launching)||orbit.active?1:1-Math.exp(-dt*(seatBlend>0?7:ride?12:19))
   cam.position.lerp(v3.set(targetX,center.y+rise+kick*Math.sin(elapsed*51)*.095,targetZ),damping)
@@ -666,5 +659,5 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
  }
  if(!capture)requestAnimationFrame(frame)
  return {frame,renderer,scene,cam,cycle,get heading(){return orbit.active?orbit.heading:this.courtFacing?Math.PI:0},
-  get courtFacing(){const r=read();return !!(r?.roam&&!orbit.active&&!r.players[me]?.seat&&r.players[me]?.s<25.59)},setSeat:i=>{me=i}}
+  get courtFacing(){const r=read();return !!(r?.roam&&!orbit.active&&!r.players[me]?.seat&&Math.abs(bankPan)>Math.PI/2)},setSeat:i=>{me=i}}
 }

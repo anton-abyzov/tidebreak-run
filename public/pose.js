@@ -145,10 +145,14 @@ export function setupPose(body,index,civilian=false){
   fix.multiply(boot[i]).multiply(current.invert())
   correct(foot,fix,weight)
  }
- const plants=legs.map(()=>({target:new V(),lock:new V(),held:false,yaw:0}))
- function locomotion(gait,stage,heading,jump){
-  const weight=gait.weight*(1-smooth(jump,0,.09)*(1-smooth(jump,.87,1)))
-  if(weight<.001){for(const foot of plants)foot.held=false;return}
+ const plants=legs.map(()=>({target:new V(),lock:new V(),last:new V(),tracked:false,held:false,yaw:0}))
+ const restPoint=new V(),restLift=[0,0]
+ function locomotion(gait,stage,heading,jump,rest,dt){
+  const walk=gait.weight*(1-smooth(jump,0,.09)*(1-smooth(jump,.87,1)))
+  // Blend targets, not sequential IK solves on the same chain.
+  const weight=T.MathUtils.lerp(walk,1,rest)
+  const blend=weight>0?rest/weight:0
+  if(weight<.001){for(const foot of plants)foot.held=foot.tracked=false;return}
   const {phase,stride,speed}=gait
   const fast=smooth(speed,1,5.8)
   const stance=Math.min(.56,.606/Math.max(.1,stride))
@@ -158,7 +162,7 @@ export function setupPose(body,index,civilian=false){
   // phase. The soles remain stationary until the ankle starts to roll.
   const beat=.5+.5*Math.cos((phase-.205)*Math.PI*4)
   const pelvis=.976+(.017+.046*fast)*(1-beat)-.033*fast*beat
-  lift((pelvis-hips.getWorldPosition(root).y)*weight)
+  lift((T.MathUtils.lerp(pelvis,1.006,blend)-hips.getWorldPosition(root).y)*weight)
   for(let i=0;i<2;i++){
    const foot=plants[i],side=i?-1:1
    const f=(phase-.205-i*.5+stance*.5+1)%1
@@ -176,25 +180,44 @@ export function setupPose(body,index,civilian=false){
    if(!foot.held&&f<stance){
     foot.lock.copy(point);foot.yaw=heading
    }
-   foot.held=f<stance
+   foot.held=f<stance&&blend<.99
    if(foot.held&&point.distanceToSquared(foot.lock)<.16)point.copy(foot.lock)
+   let yaw=foot.held?foot.yaw:heading
+   if(blend){
+    const a=pivotsAtRest[i],delta=a-yaw
+    point.lerp(restPoint.set(side*.157,0,.038*side).applyAxisAngle(up,a).add(body.position),blend)
+    yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*blend
+   }
+   // A locked shoe can lag behind the new swing path after a sidestep.
+   // Let it catch up at swing speed instead of teleporting on release.
+   if(civilian){
+    const distance=Math.hypot(point.x-foot.last.x,point.z-foot.last.z)
+    const reach=dt*(3.7+1.2*fast)
+    if(foot.tracked&&distance>reach)point.lerp(foot.last,1-reach/distance)
+    foot.last.copy(point)
+    foot.tracked=true
+   }
    const floor=outside?surfaceHeight(point.x,-point.z)-level:0
-   point.y=.19+rise+floor
-   update.plant(side,point,foot.held?foot.yaw:heading,weight,pitch)
+   point.y=.19+T.MathUtils.lerp(rise,restLift[i],blend)+floor
+   update.plant(side,point,yaw,weight,T.MathUtils.lerp(pitch,.8*restLift[i],blend))
   }
  }
  // When a stationary pedestrian turns to face an event, transfer weight
  // to the other leg before pivoting each shoe. The torso can lead a step.
  const pivotsAtRest=[0,0]
  let stepping=-1,phase=0,resting=0,fromYaw
- function shiftFeet(dt,p,yaw,gait){
-  const still=!p.moving&&gait.speed<.45&&!p.touch&&!p.slide
-  if(!still||p.fresh){
-   stepping=-1;resting=0
+ function shiftFeet(dt,p,yaw){
+  const still=!p.moving&&!p.touch&&!p.slide
+  if(!resting||p.fresh){
+   stepping=-1
    pivotsAtRest.fill(yaw)
-   return
+   if(p.fresh){
+    resting=still?1:0
+    for(const foot of plants)foot.held=foot.tracked=false
+   }
   }
-  resting=T.MathUtils.damp(resting,1,16,dt)
+  resting=T.MathUtils.damp(resting,still?1:0,16,dt)
+  if(resting<.001)return resting=0
   const delta=a=>Math.atan2(Math.sin(yaw-a),Math.cos(yaw-a))
   if(stepping===-1){
    const left=delta(pivotsAtRest[0]),right=delta(pivotsAtRest[1])
@@ -209,13 +232,9 @@ export function setupPose(body,index,civilian=false){
    pivotsAtRest[stepping]=T.MathUtils.lerp(fromYaw,intoYaw,smooth(phase,0,1))
    if(phase===1)stepping=-1
   }
-  lift((1.006-hips.getWorldPosition(root).y)*resting)
-  for(let i=0;i<2;i++){
-   const side=i?-1:1,a=pivotsAtRest[i]
-   const rise=i===stepping?.054*Math.sin(phase*Math.PI):0
-   const point=plants[i].target.set(side*.157,.176+rise,.038*side).applyAxisAngle(up,a).add(body.position)
-   update.plant(side,point,a,resting,.8*rise)
-  }
+  restLift.fill(0)
+  if(stepping>=0)restLift[stepping]=.054*Math.sin(phase*Math.PI)
+  return resting
  }
  const tilt=new Q()
  let lastFire=0,flash=0,reach=0,hold=0,pace=0,turnRate=0,momentum=0,priorYaw
@@ -291,9 +310,11 @@ export function setupPose(body,index,civilian=false){
     }
    }
   }
-  if(gait&&!p.seat&&!p.down&&!p.board?.t)locomotion(gait,stage,yaw,p.jump||0)
-  else for(const foot of plants)foot.held=false
-  if(civilian&&(p.role!=='coach'||p.action==='idle'||p.action==='return')&&gait)shiftFeet(dt,p,yaw,gait)
+  if(gait&&!p.seat&&!p.down&&!p.board?.t){
+   const stance=civilian&&(p.role!=='coach'||p.action==='idle'||p.action==='return')
+   if(!stance)resting=0
+   locomotion(gait,stage,yaw,p.jump||0,stance?shiftFeet(dt,p,yaw):0,dt)
+  }else for(const foot of plants)foot.held=foot.tracked=false
   display?.(dt,p,elapsed,flash)
   flash=Math.max(0,flash-dt*4.7)
   hold=Math.max(0,hold-dt)
@@ -624,6 +645,7 @@ export function setupPose(body,index,civilian=false){
     stepPoint.set(s*.045*plant,arc,stride).applyQuaternion(base)
     if(touch>.001)stepPoint.add(support[j])
     else stepPoint.set(s*(.182+.043*stagger),.176,(j?-.21:.086)*stagger).applyQuaternion(base).add(body.position)
+    if(civilian)stepPoint.y+=surfaceHeight(stepPoint.x,-stepPoint.z)-stepHeight(body.position.x,-body.position.z)
     update.plant(s,stepPoint,body.rotation.y,weight,front?.04*load:.13*drive)
    }
   }

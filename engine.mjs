@@ -633,7 +633,7 @@ function playerStart(i){
 function start(r){
  if(r.fromStreet)r.roam=true
  r.fromStreet=false
- r.streetVersion=1843
+ r.streetVersion=1843;r.streetBuild='1.4.1'
  for(const key of r.keys){inputs.delete(key);actions.delete(key)}
  Object.assign(r,{run:hex(5),breach:null,towed:null,parked:{},job:null,stage:'entry',entry:newEntry(),t:0,sync:0,gate:0,ride:initialRide(),driver:null,bots:[-1,1].map(k=>({x:k*3,s:9,hp:100})),pot:0})
  for(const [i,p] of r.players.entries())if(p)Object.assign(p,playerStart(i))
@@ -848,7 +848,7 @@ function connect(ws){
 }
 // Persisted runs may be older than the jump, car occupancy and damage fields.
 for(const r of rooms.values()){
- r.streetVersion=1843;r.entry??=newEntry()
+ r.streetVersion=1843;r.streetBuild='1.4.1';r.entry??=newEntry()
  r.ride.damage??=freshDamage();r.ride.broken??={}
  r.parked??={};r.ride.dents??={};r.ride.stun??=0
  for(const p of r.players)if(p){

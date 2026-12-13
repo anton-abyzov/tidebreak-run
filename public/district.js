@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {shoreRows,shoreEdges,shoreLevels,lawn,path,dune,parkHeight,groves,pavilions,parasols} from './terrain.js'
-import {pavements,crossings,parkingOffset,bayWidth,bayLength,bayEdge} from './traffic.js'
+import {palmOffset,pavements,crossings,parkingOffset,bayWidth,bayLength,bayEdge} from './traffic.js'
 import {driveways,curbHeight,walkHeight,outerRail,surfaceHeight,fixtures} from './curbs.js'
 import {createMasonry} from './masonry.js'
 
@@ -905,7 +905,7 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
   ao(x,s,1.9,1.9)
  }
  for(const {side:k,palms,lamps,benches} of pavements){
-  for(const s of palms)palm(lane(s)+k*10.3,s,.41,5.8+random()*4.2)
+  for(const s of palms)palm(lane(s)+k*palmOffset(k,s),s,.41,5.8+random()*4.2)
   for(const s of lamps)light(k,s)
   for(const s of benches){
    const x=lane(s)+k*12.1,a=Math.atan(lane(s+.5)-lane(s-.5))

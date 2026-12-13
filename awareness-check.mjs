@@ -56,7 +56,7 @@ try{
  assert.equal(u.mode,'park')
  assert.equal(p.hp,100)
  console.log('PASS real solo walk, observer and jump at',point(p.x,p.s),'officer',from,'idle recovery',r.t)
- walk(point(lane(85),85));walk(point(lane(75),75))
+ walk(point(lane(85),85));walk(point(lane(75),75));walk(point(lane(65),65))
  for(let i=0;i<80;i++)tick()
  assert(o.hidden&&u.d>0)
  console.log('PASS unobstructed departure resumes the scheduled circuit')
@@ -144,4 +144,19 @@ function step(r,n=1){
  step(r,70);assert(!o.notice&&!o.reaction&&o.action==='patrol')
  assert(!visitor.down&&!visitor.slide&&!visitor.reaction)
  console.log('PASS parked observer acknowledged moving cart and nearby impact without a stop')
+}
+{
+ // The previous officer visibility radius exceeded the cruiser's dwell
+ // radius. A spectator 18 m away saw the officer vanish at second ten.
+ const r=scene(),u=r.patrol,o=r.citizens[8],visitor=r.players[1]
+ Object.assign(visitor,point(u.x,u.s-18))
+ for(let i=0;i<390;i++){
+  step(r)
+  assert(o.onDuty&&!o.hidden&&u.mode==='park'&&u.d===0,
+   'officer left the parked bay with a spectator 18 m away at '+r.t.toFixed(2)+' s')
+ }
+ visitor.s=u.s-26
+ step(r,70)
+ assert(o.hidden&&u.mode==='cruise'&&u.d>0)
+ console.log('PASS observer visible for 13 s at 18 m, departed after spectator left the bay')
 }

@@ -116,7 +116,8 @@ function control(){
   // Preserve the direction held through a vault. After neutral, pushing
   // forward walks toward the door as shown by the new camera angle.
   if(walkBasis===null||seated||!court&&!priorCourt)walkBasis=seated?0:world?.heading||0
-  priorCourt=court
+  // Hold through both the inward and outward pans until the stick returns to neutral.
+  priorCourt=court||priorCourt&&!seated
   const a=walkBasis
   const length=seated?1:Math.max(1,Math.hypot(x,s))
   lastHeading=a

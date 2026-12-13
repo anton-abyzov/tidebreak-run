@@ -1,6 +1,14 @@
 import {lane} from './course.js'
 import {patrolBay} from './traffic.js'
 
+// Officer visibility and departure share one boundary. A pedestrian who
+// can still see the officer on duty also keeps the cruiser in its bay.
+export function watchingBay(r,u=r.patrol){
+ return u?.mode==='park'&&u.d===0&&!u.detached&&!u.merge&&!r.response&&
+  r.job?.status!=='rolling'&&r.players.some(p=>p&&!p.ai&&!p.seat&&!p.board&&
+   Math.hypot(p.x-u.x,p.s-u.s)<24)
+}
+
 // A continuous two-way circuit. Parameter d measures progress from the bay.
 // Even when a take restages the hero, the picture car stays on this path.
 const radius=3.15,arc=Math.PI*radius,lo=33,hi=214,home=patrolBay.s
@@ -107,8 +115,7 @@ export function advancePatrol(r,dt){
  if(rolling)u.until=0
  // Allow a pedestrian already at the bay to pass the open door before
  // pulling out. Normal patrol timing elsewhere and call-outs are unchanged.
- if(!rolling&&u.mode==='park'&&u.d===0&&!r.response&&
-    r.players.some(p=>p&&!p.ai&&!p.seat&&!p.board&&Math.hypot(p.x-u.x,p.s-u.s)<14))
+ if(watchingBay(r,u))
   u.pullOut=Math.max(u.pullOut,t+1.8)
  const mode=escort?'escort':u.until>t?'respond':
   u.d===0&&(t<u.pullOut||rolling)?'park':

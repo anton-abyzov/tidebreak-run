@@ -74,6 +74,11 @@ function soundtrack(ctx,master){
   if(selected)return load(roam?'cruise':'tension')
  }
  function fadeOut(node,now,duration){
+  // Do not reschedule an already finished or earlier stop while the
+  // audio thread is delivering its ended event.
+  const end=node.release?.end??Infinity
+  if(now>=end||node.release&&now+duration>=end)return
+  duration=Math.min(duration,end-now)
   const g=node.envelope.gain
   // Hold the exact value on the attack or release ramp, even on browsers
   // without cancelAndHoldAtTime. This also handles a scheduled future start.

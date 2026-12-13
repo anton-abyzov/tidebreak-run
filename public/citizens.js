@@ -2,7 +2,7 @@ import {hardClear,reserved} from './traverse.js'
 import {lane} from './course.js'
 import {outerRail,fixtures} from './curbs.js'
 import {parkedBodies} from './impact.js'
-import {intersectsPatrol,patrolBlocksWalker} from './patrol.js'
+import {intersectsPatrol,patrolBlocksWalker,watchingBay} from './patrol.js'
 import {fixtureLayout,kioskPosts,doorSegment} from './fixture-layout.js'
 
 export const coachSpot={x:lane(51)-10.35,s:51}
@@ -367,9 +367,7 @@ function processStop(r,dt,officer,scene){
 // Keep this duty local to the bay. Driver incidents still use deploy().
 function watchBay(r,p,scene,dt){
  const u=r.patrol
- const active=u?.mode==='park'&&!u.detached&&!u.merge&&!r.response&&
-  r.job?.status!=='rolling'&&r.players.some(q=>q&&!q.ai&&!q.seat&&!q.board&&distance(q,u)<24)
- if(!active){
+ if(!watchingBay(r,u)){
   if(p.onDuty){
    p.onDuty=false;p.hidden=true;p.notice=null;p.reaction=null;idle(p)
   }

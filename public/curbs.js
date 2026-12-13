@@ -1,6 +1,6 @@
 import {parkHeight} from './terrain.js'
 import {lane} from './course.js'
-import {pavements,driveways,crossings,parkingOffset,parkingDrop} from './traffic.js'
+import {palmOffset,pavements,driveways,crossings,parkingOffset,parkingDrop} from './traffic.js'
 
 // All offsets are horizontal distances from lane(s), including on bends.
 // The server and the scene use the same six pairs of dropped crossings.
@@ -37,7 +37,7 @@ for(const {side,parking,palms,lamps,beds,benches} of pavements){
   fixtures.push({x:lane(s)+side*d+along*Math.sin(a),s:s+along*Math.cos(a),radius,kind})
  }
  for(const s of parking)for(const u of [-1.43,-.71,0,.71,1.43])add(s,parkingOffset,1,'car',u)
- for(const s of palms)add(s,10.3,.76,'palm')
+ for(const s of palms)add(s,palmOffset(side,s),.76,'palm')
  for(const s of lamps)add(s,9.35,.17,'lamp')
  for(const [i,s] of crossings.entries()){
   if(side===(i%2?1:-1))add(s,9.46,.244,'signal')
