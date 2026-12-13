@@ -14,8 +14,14 @@ function emit(r,kind,from,to,owner){
  r.bursts.push(e)
  return e
 }
+// The shared beacon course is on the street. Never start a timed
+// round while a crew member is on the opposite side of the rail.
+export function onBeach(p){return p.x>lane(p.s)+13.025}
+export function canStartCircuit(r,p){
+ return !r.response&&p.s<222&&!r.players.some(q=>q&&!q.ai&&(q.seat||q.down||q.board||q.vault||onBeach(q)))
+}
 function start(r,p){
- if(r.players.some(x=>x.seat||x.down||x.board)||p.s>=222||r.response)return
+ if(!canStartCircuit(r,p))return
  const dir=p.s>202?-1:1,base=clamp(p.s+dir*8,31,216)
  const drones=[-1,0,1].map((n,id)=>{
   const s=base+dir*(n===0?3:0),x=lane(s)+n*3.6
@@ -99,7 +105,7 @@ export function updateCircuit(r,keys,pressed,cars,dt){
   if(live(r))end(r,'stopped')
   else if(!r.challenge||t-r.challenge.done>.65)start(r,ps[initiator])
  }
- if(live(r)&&ps.some(p=>p.seat||p.board))end(r,'stopped')
+ if(live(r)&&ps.some(p=>p.seat||p.board||!p.ai&&onBeach(p)))end(r,'stopped')
  const j=r.challenge,humans=ps.filter(p=>!p.ai)
  if(live(r))for(const d of j.drones)if(d.hp){
   d.x=d.home+.73*Math.sin((t-j.start)*.93+2*d.id)

@@ -120,6 +120,22 @@ function cancelInFlight(){
  console.log('PASS aim and cycle, cancellation before a return arrives')
 }
 
+function beachStart(){
+ for(const solo of [true,false]){
+  const {r,step}=session(solo),p=r.players[solo?0:1]
+  Object.assign(p,{x:39,s:42})
+  step(2,'n')
+  assert(!r.challenge,'A crew member on dry sand must prevent a street round')
+  step(3)
+  Object.assign(p,{x:2,s:42})
+  step(2,'n')
+  assert.equal(r.challenge?.phase,'active')
+  Object.assign(p,{x:39,s:42})
+  step(2)
+  assert.equal(r.challenge.phase,'stopped')
+ }
+ console.log('PASS Neon Circuit starts on street, stays off on beach, cancels on crossing in both modes')
+}
 function defeatAndRecovery(){
  const host=session(),{r,step}=host,[p,ai]=r.players
  step(1,'n')
@@ -230,6 +246,7 @@ function lastLight(solo){
 try{
  energyAndSafety()
  cancelInFlight()
+ beachStart()
  defeatAndRecovery()
  sharedAwards()
  spectator()

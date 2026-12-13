@@ -146,9 +146,9 @@ export function installMap(read,seat,reset){
    text('mapGoal',j.index===2?'Stop in the gold zone at Pier Cinema.':'Follow the road to '+names[j.index]+'. '+(j.patrol?'Patrol is following.':'Patrol joins at the first arch.'))
    text('mapProgress',Math.ceil(j.left)+' s  /  '+j.prize+' CR each')
    $('roadPath').style.opacity='1'
-  }else if(r.roam&&ride)text('mapGoal','Stop with everyone aboard. '+(pad?'R1':touch?'Tap Last Light':'Press 2')+' starts a 45-second film delivery. Up to 1,200 CR each.')
+  }else if(r.roam&&ride&&!r.ride.water&&position.s<=202)text('mapGoal','Stop with everyone aboard. '+(pad?'R1':touch?'Tap Last Light':'Press 2')+' starts a 45-second film delivery. Up to 1,200 CR each.')
 
-  if(r.roam&&!ride&&coach)text('mapGoal','Spar with the coach on the west sidewalk. Swing the kiosk door on the east. '+(pad?'Circle':'X')+' within reach.')
+  if(r.roam&&!active&&!ride&&coach&&!r.ride.water&&Math.abs(position.s-coach.s)<9&&position.x<lane(position.s)+9)text('mapGoal','Spar with the coach on the west sidewalk. Swing the kiosk door on the east. '+(pad?'Circle':'X')+' within reach.')
   $('routeProgress').value=r.roam?(position.s-24)/202:entry?.1*(e.progress||0):r.stage==='vault'?.1+r.sync*.12:r.stage==='exit'?.23:r.stage==='drive'?.28+.32*(position.s-26)/200:.6+.1*r.gate
  }
  return {update,close:()=>{if(panel.open)close()}}

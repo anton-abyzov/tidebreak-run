@@ -1,3 +1,5 @@
+import {lane} from './course.js'
+import {parkSolids} from './terrain.js'
 import {hardClear,reserved} from './traverse.js'
 // Contact in the street uses the same positions for the hand, object and walkers.
 // An action is a wind-up followed by one host-side test and a recovery interval.
@@ -6,7 +8,7 @@ import {fixtureLayout,doorSegment,kioskPosts} from './fixture-layout.js'
 import {parkedBodies} from './impact.js'
 import {patrolBlocksWalker} from './patrol.js'
 import {coachSpot} from './citizens.js'
-const hard=[...kioskPosts,...fixtures.filter(f=>f.kind!=='car')]
+const hard=[...parkSolids,...kioskPosts,...fixtures.filter(f=>f.kind!=='car')]
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.s-b.s)
 const direction=(a,b)=>Math.atan2(b.x-a.x,b.s-a.s)
@@ -37,6 +39,7 @@ function blocked(r,q,margin,cars,ignore){
 }
 export function occluded(r,p,q,cars,ignore){
  // A pulse is blocked at waist height by solid street furniture and vehicle bodies.
+ if((p.x>lane(p.s)+13.025)!==(q.x>lane(q.s)+13.025))return true
  const d=dist(p,q),n=Math.ceil(d/.25)
  for(let j=1;j<n;j++){
   const f=j/n,v={x:p.x+(q.x-p.x)*f,s:p.s+(q.s-p.s)*f}

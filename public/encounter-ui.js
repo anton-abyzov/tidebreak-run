@@ -1,17 +1,19 @@
+import {canStartCircuit,onBeach} from './challenge.js'
 const $=id=>document.getElementById(id)
 function text(id,value){if($(id).textContent!==value)$(id).textContent=value}
 export function encounterUI(r,p,pad){
  const j=r.challenge,active=j?.phase==='active',walk=!p.seat&&!p.board&&!p.down
  const controller=pad?'L2 + ↑':'N',manual=pad?'Circle':'X'
  const names={cart:'Push cart',cooler:'Push cooler',door:'Swing door',coach:'Spar with coach'}
- const canStart=walk&&!r.players.some(q=>q.seat||q.board||q.down)&&p.s<222
- $('circuit').hidden=!canStart
+ const canStart=walk&&canStartCircuit(r,p)
+ $('circuit').hidden=!canStart&&!active
  text('circuit',active?'End drill':'Neon Circuit')
  $('hands').hidden=!walk||active
  text('hands',p.near?names[p.near]:'Reach')
  for(const id of ['cycle','orb','project'])$(id).hidden=!walk||!active
  if(walk){
-  if(canStart&&!active)text('hint',pad?'Circle contact · L2 + ↑ Neon Circuit · Options help':'X contact · N Neon Circuit · H controls')
+  if(canStart&&!active&&p.s<=204)text('hint',pad?'Circle contact · L2 + ↑ Neon Circuit · Options help':'X contact · N Neon Circuit · H controls')
+  if(!active&&onBeach(p))text('hint',pad?'Beach park · Cross at the low rail to return':'Beach park · Jump at the low rail to return')
   if(!active&&p.vault){
    text('task',p.vault.kind==='rail'?'Over the rail':'Clear the obstacle')
    text('hint',p.jump<.78?'Keep moving to run on landing':'Landing')
@@ -29,7 +31,7 @@ export function encounterUI(r,p,pad){
   if(p.touch?.result==='contact'&&p.touch.kind==='spar')text('flash','Contact  ·  Step back')
   if(!active&&(p.aim||r.t-(p.shot??-5)<1.2||p.charge>0)){
    text('gear',(p.mode===1?'Pulse':'Scatter')+'   /   '+Math.round(p.energy)+'%')
-   text('hint',(pad?'R2 project · L1 / R1 select · L2 + Circle orb':'F project · 1 / 2 select · B orb')+'  ·  '+controller+' drill')
+   text('hint',(pad?'R2 project · L1 / R1 select · L2 + Circle orb':'F project · 1 / 2 select · B orb')+(canStart?'  ·  '+controller+' drill':''))
   }
  }
  if(active&&walk){

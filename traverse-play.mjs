@@ -159,6 +159,9 @@ try{
   const left=parkLimit(a.p.s)-a.p.x
   check(left>=-1e-6&&left<.1,'Dry sand stop')
   report('PASS shore',{x:a.p.x,s:a.p.s,t:a.r.t,left})
+  await hold(a,'n',.3)
+  check(!a.r.challenge,'A drill started outside its street course')
+  report('PASS no beach penalty',{x:a.p.x,s:a.p.s})
   await walk(a,lane(42)+15.2,42)
   await walk(a,lane(38.73)+14.2,38.73)
   await cross(a,-1,2)
