@@ -135,10 +135,10 @@ export function setupPose(body,index,civilian=false){
   toward.subVectors(goal,hand.getWorldPosition(end)).normalize()
   correct(hand,fix.setFromUnitVectors(from,toward),weight)
  }
- update.plant=(side,anchor,heading,weight,pitch=0)=>{
+ update.plant=(side,anchor,heading,weight,pitch=0,sweep=0,knee=0)=>{
   if(weight<=0)return
   const i=side>0?0:1,{thigh,shin,foot}=legs[i]
-  pole.set(.14*side,0,1).applyAxisAngle(up,heading)
+  pole.set(.14*side+sweep,knee,1).applyAxisAngle(up,heading)
   solve(thigh,shin,foot,anchor,0,weight)
   foot.getWorldQuaternion(current)
   fix.setFromAxisAngle(up,heading).multiply(handQ.setFromAxisAngle(right,pitch))
@@ -187,6 +187,7 @@ export function setupPose(body,index,civilian=false){
  let lastFire=0,flash=0,reach=0,hold=0,pace=0,turnRate=0,momentum=0,priorYaw
  let previousStage
  function update(dt,p,elapsed,stage){
+  update.air=0
   for(const pivot of pivots.values()){pivot.quaternion.identity();pivot.position.set(0,0,0)}
   body.getWorldQuaternion(base);inverse.copy(base).invert()
   if(p.fire&&p.fire!==lastFire&&stage==='vault'){flash=1;hold=.24}
@@ -289,32 +290,90 @@ export function setupPose(body,index,civilian=false){
   delta.slerp(identity,1-weight)
   apply(foot,delta)
  }
- update.jump=t=>{
-  const wind=smooth(t,0,.105)*(1-smooth(t,.105,.18))
-  const land= smooth(t,.76,.855)*(1-smooth(t,.855,1))
-  const bend=wind*.85+land
-  const flight=T.MathUtils.clamp((t-.15)/.64,0,1)
-  const arc=4*flight*(1-flight),tuck=smooth(t,.16,.42)*(1-smooth(t,.53,.79))
-  const weight=smooth(t,0,.09)*(1-smooth(t,.87,1))
-  const swing=smooth(t,.095,.25)*(1-smooth(t,.55,.82))
-  // Blend toward the incoming stride instead of resetting the torso
-  // for the last airborne frame.
-  angle(spine,right,.37*bend+.13*tuck-.13*pace*(1-weight))
-  angle(neck,right,-.19*bend-.08*tuck+.055*land)
-  for(const [i,{thigh,shin,foot,arm,elbow,hand}] of legs.entries()){
-   const s=i?-1:1
-   foot.getWorldQuaternion(ankle)
-   aim(thigh,shin,s*.11,-1+.51*tuck+.22*bend,.08+.78*bend+(i?.06:1.18)*tuck,weight)
-   aim(shin,foot,s*.06,-1+.44*tuck,-.07-.86*bend-(i?1.08:.37)*tuck,weight)
-   sole(foot,(i?.69:.31)*tuck,weight)
-   aim(arm,elbow,s*(.24+.51*arc),-1+(.96+s*.28)*swing,-.72*wind+.53*swing+.36*land,weight)
-   aim(elbow,hand,-s*.08,-1+1.75*swing,.19+.61*swing+.63*land,weight)
+ // A vault advances the actor on the host. Keep all height in the rig,
+ // compensating for the road elevation that world applies after boarding.
+ const supportPalm=new V(),error=new V(),anklePoint=new V(),fingers=new V()
+ update.jump=(t,v)=>{
+  const launch=v?.14:.15,landing=v?.82:.79
+  const flight=T.MathUtils.clamp((t-launch)/(landing-launch),0,1)
+  const arc=4*flight*(1-flight)
+  update.air=arc
+  const wind=smooth(t,0,launch*.69)*(1-smooth(t,launch*.69,launch+.065))
+  const land=smooth(t,landing-.045,landing+.048)*(1-smooth(t,landing+.048,1))
+  const weight=smooth(t,0,.103)*(1-smooth(t,landing+.04,1))
+  const hand=v?.hand===-1?1:-1
+  const level=v?T.MathUtils.lerp(stepHeight(v.x,v.s),stepHeight(v.ex,v.es),smooth(t,.14,.82)):0
+  const top=v?v.top-level:0
+  const supported=v&&(v.kind==='rail'||v.kind==='bench')
+  const cross=supported?smooth(t,.14,.345)*(1-smooth(t,.57,.79)):0
+  const reach=supported?smooth(t,.121,.35)*(1-smooth(t,.58,.71)):0
+  const rock=.19*wind+.24*land
+  const swing=smooth(t,.085,.295)*(1-smooth(t,.51,landing))
+  const fold=.34*wind+.39*land+.12*arc+.67*cross
+  angle(spine,right,fold-.09*pace*(1-weight))
+  angle(chest,up,-hand*(.26*cross+.09*swing))
+  angle(neck,right,-fold*.64+.115*land)
+  // The hips pass on the free side while the upper body leans back
+  // toward the planted arm. Feet solve after the hand bears weight.
+  if(v){
+   additive(spine,roll,-hand*.6*cross)
+   additive(neck,roll,hand*.24*cross)
   }
-  const ground=.014-grounded()
-  // The torso follows the ballistic curve. Knee tuck affects the feet
-  // without pulling the pelvis down a second time at the apex.
-  const ballistic=1.046-hips.getWorldPosition(root).y+.51*arc
-  lift(T.MathUtils.lerp(ground*weight,ballistic,smooth(arc,0,.28)))
+  const shift=pivots.get(hips).position
+  const rise=v?Math.max(.36,top+(supported?.405:.576)-1.015):.51
+  const height=1.015+rise*arc-rock
+  lift((height-hips.getWorldPosition(root).y)*weight)
+  shift.x-=100*hand*.206*cross
+  shift.z+=100*(.066*wind-.041*land+.064*cross)
+  for(const [i,{arm,elbow,hand:wristBone}] of legs.entries()){
+   const s=i?-1:1,lead=s!==hand
+   const free=lead?cross:0
+   aim(arm,elbow,s*(.22+.27*arc+.67*free),-1+(lead?1.19:.65)*swing,
+    -.76*wind+(lead?.77:-.21)*swing-.91*free+.4*land,weight)
+   aim(elbow,wristBone,-s*.134,-1+(lead?1.69:1.16)*swing-.64*free,
+    .16+.68*swing+.57*land,weight)
+   gloves[i]=T.MathUtils.lerp(gloves[i],.16+.24*wind,weight)
+  }
+  if(reach>0){
+   // Press a flat hand along the bar, fingers out and wrist slightly
+   // raised. Solve to the wrist rather than extending a straight forearm.
+   const {arm,elbow,hand:glove}=legs[hand>0?0:1]
+   fingers.set(hand,-.169,.13).normalize().applyQuaternion(base)
+   const leave=smooth(t,.57,.68)
+   supportPalm.set(v.hx,top+.029+.29*leave,-v.hs).addScaledVector(fingers,-.11)
+   pole.set(hand*.81,.11,-.76).applyQuaternion(base)
+   solve(arm,elbow,glove,supportPalm,0,reach)
+   error.subVectors(supportPalm,goal).multiplyScalar(reach)
+   from.copy(up).applyQuaternion(glove.getWorldQuaternion(handQ))
+   correct(glove,fix.setFromUnitVectors(from,fingers),reach)
+   // Rotate the glove about its long axis. The mirrored bind poses have
+   // opposite palm normals. A flat palm avoids clipping the rail.
+   from.copy(right).applyQuaternion(glove.getWorldQuaternion(handQ))
+   toward.copy(up).multiplyScalar(hand)
+   toward.addScaledVector(fingers,-fingers.dot(toward)).normalize()
+   correct(glove,fix.setFromUnitVectors(from,toward),reach)
+   // Residual extension comes from a small transfer through the shoulder
+   // and pelvis. Do not stretch the forearm or slide the support palm.
+   error.clampLength(0,.363).applyQuaternion(inverse)
+   shift.addScaledVector(error,100*reach)
+   gloves[hand>0?0:1]=.084
+  }
+  for(const [i] of legs.entries()){
+   const s=i?-1:1,lead=s!==hand
+   const delay=lead?0:.047
+   const tuck=smooth(t,launch+delay,.41+delay)*(1-smooth(t,.501+delay,landing+delay*.5))
+   const wide=v&&v.kind!=='rail'
+   const clear=v?smooth(t,(wide?.098:.127)+delay,(wide?.278:.298)+delay)
+    *(1-smooth(t,(wide?.623:.591)+delay,.804+delay*.28)):0
+   const liftFoot=v?Math.max(.57*arc,(top+.216)*clear):.51*arc+(lead?.32:.172)*tuck
+   const z=v?(lead?.023:-.166)+(lead?.201:-.089)*tuck-.129*wind-.27*arc*(1-clear)-.109*land
+    :(lead?.145:-.162)+(lead?.12:-.184)*tuck+.102*wind-.105*land
+   const x=s*.139-hand*(lead?.43:.19)*clear
+   anklePoint.set(x,.176+liftFoot,z).applyQuaternion(base).add(body.position)
+   const pitch=arc*(lead?.108:.39)+(lead?0:.27)*tuck*(1-clear)
+   update.plant(s,anklePoint,body.rotation.y,weight,pitch,-hand*(lead?.24:-1.86)*clear,.74*clear)
+  }
+  if(wind||land)lift(Math.max(0,.024-grounded())*smooth(weight,0,.15))
  }
  // Normalised channels can overlap, for example one leg can lead through
  // the doorway before the hips settle, or a hand can brace during a stumble.

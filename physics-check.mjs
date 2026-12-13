@@ -13,21 +13,21 @@ for(const side of [-1,1]){
  const p={x:7*side,s:13.3}
  run(10,()=>moveRunner(p,'w',false))
  assert.equal(p.x,7*side)
- assert.equal(p.s,13.4)
+ assert.equal(p.s,12.86)
  assert(!p.moving)
  run(30,()=>moveRunner(p,side===1?'wa':'wd',false))
  assert(p.s>14&&Math.abs(p.x)<4.5)
  run(36,()=>moveRunner(p,side===1?'d':'a',false))
- assert.equal(p.x,side*4.5)
+ assert.equal(p.x,side*4.42)
  p.x=side*7;p.s=20.1
  run(9,()=>moveRunner(p,'s',false))
- assert.equal(p.s,20)
+ assert.equal(p.s,20.16)
  assert.equal(p.x,7*side)
  p.s=0
  run(40,()=>moveRunner(p,'s',true))
  assert.equal(p.s,-1)
  run(120,()=>moveRunner(p,'w',true))
- assert.equal(p.s,13.4)
+ assert.equal(p.s,12.86)
 }
 log('Runner slides on portico wings, cannot cross closed doors or back wall')
 

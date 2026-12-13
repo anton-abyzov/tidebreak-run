@@ -300,7 +300,7 @@ export function setupBoarding({scene,people,car,low,npcModel}){
    if(!p||!person)continue
    if(r.roam&&p.ai){person.body.visible=false;continue}
    if(p.board||p.seat)board(person,p,i,r,dt)
-   else if(p.jump>0)person.pose.jump(p.jump)
+   else if(p.jump>0)person.pose.jump(p.jump,p.vault)
   }
  }
 }

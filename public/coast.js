@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {tide} from './terrain.js'
 
 // The sky and reflected rays sample the same two moving cloud layers.
 // A mirrored seam lies between the forward and ocean-facing sectors.
@@ -52,13 +53,20 @@ export function coastline(scene,loader,low){
 
  // Fine grid at the waterline, increasingly long spans towards the horizon.
  // Vertex height, shading normal and wave crest all use the same phases.
- const count=low?48:84,rows=low?112:194
+ // The bank is visible from both sides. Carry the ocean beyond the
+ // camera far plane in both directions, including behind the marina.
+ const stations=[]
+ for(let s=-660;s< -60;s+=15)stations.push(s)
+ for(let s=-60;s<226;s+=low?2:1)stations.push(s)
+ for(let s=226;s<300;s+=2)stations.push(s)
+ for(let s=300;s<=900;s+=20)stations.push(s)
+ const count=low?48:84,rows=stations.length-1
  const surface=new T.PlaneGeometry(1,1,count,rows)
  const pos=surface.attributes.position
  for(let i=0;i<pos.count;i++){
-  const u=i%(count+1)/count, s=24+202*Math.floor(i/(count+1))/rows
-  const distance=-6+55*u+362*Math.pow(u,8)
-  const edge=48+.45*12*Math.sin(Math.PI*Math.max(0,s-26)/100)**3+1.45*Math.sin(.17*s)
+  const u=i%(count+1)/count, s=stations[Math.floor(i/(count+1))]
+  const distance=-6+55*u+680*Math.pow(u,8)
+  const edge=s>226?50:tide(s)
   pos.setXYZ(i,edge+distance,distance,-s)
  }
  surface.computeBoundingSphere()
@@ -92,7 +100,7 @@ export function coastline(scene,loader,low){
     vec2 n1=texture2D(ripples,uv*vec2(.078,.137)+clock*vec2(.038,.014)).rg-.5;
     vec2 n2=texture2D(ripples,uv.yx*vec2(.18,.23)-clock*vec2(.043,.021)).rg-.5;
     vec2 n=n1+n2*.73;
-    float d=breakData.x;
+    float d=breakData.x+44.*smoothstep(226.,245.,-uv.y);
     float dist=length(cameraPosition-oceanPoint);
     vec3 normal=normalize(vec3(-breakData.y+.58*n.x,1.,breakData.z+.67*n.y));
     vec3 view=normalize(cameraPosition-oceanPoint);

@@ -43,7 +43,7 @@ function hit(r,p,d,points){
  if(!d.hp)emit(r,'clear',d,d,r.players.indexOf(p))
 }
 function ready(p,t){
- return !p.down&&!p.seat&&!p.board&&(!p.touch||t-p.touch.t>.75)&&!p.slide
+ return !p.vault&&!p.down&&!p.seat&&!p.board&&(!p.touch||t-p.touch.t>.75)&&!p.slide
 }
 function gear(r,p,i,k,tap,cars){
  const t=r.t,active=live(r),list=active?r.challenge.drones.filter(d=>d.hp>0&&distance(d,p)<27):[]
@@ -58,7 +58,7 @@ function gear(r,p,i,k,tap,cars){
   target=sorted[(sorted.indexOf(target)+1)%sorted.length]
   p.selection=t+4
  }
- if(!target||t>=(p.selection||0)&&p.aim&&Math.abs((p.aimHeading??look)-look)>.14){
+ if(!target||t>=(p.selection||0)&&p.aim&&Math.cos((p.aimHeading??look)-look)<Math.cos(.14)){
   target=sorted.slice().sort((a,b)=>score(b)-score(a))[0]
   p.aimHeading=look
  }
@@ -109,7 +109,7 @@ export function updateCircuit(r,keys,pressed,cars,dt){
   if(d.next-t<.85&&d.chargeAt<d.next-1)d.chargeAt=t
   if(t>=d.next){
    d.next=t+9;d.volley=(d.volley||0)+1
-   if(!aim.down&&!aim.seat&&!occluded(r,aim,d,cars)){
+   if(!aim.down&&!aim.seat&&distance(d,aim)<27&&!occluded(r,aim,d,cars)){
     d.fireAt=t
     const e=emit(r,'return',d,point(aim,1.18),-1)
     e.recipient=ps.indexOf(aim)
@@ -146,7 +146,7 @@ export function updateCircuit(r,keys,pressed,cars,dt){
   if(e.kind==='return'&&t>=e.t+.42){
    e.resolved=true
    const p=ps[e.recipient]
-   if(!live(r)||p.down||p.safeUntil>t||distance(e,p)>1.32||p.jump>.1&&p.jump<.91)continue
+   if(!live(r)||p.down||p.vault||p.safeUntil>t||distance(e,p)>1.32||p.jump>.1&&p.jump<.91)continue
    p.hp=Math.max(0,p.hp-20)
    p.reaction={kind:p.hp?'flinch':'defeat',t,x:e.fromX,s:e.fromS,strength:.94}
    if(!p.hp){p.down=3;p.aim=false;p.moving=false;p.lock=null;p.throwing=null}

@@ -12,6 +12,8 @@ In Free Roam let the player approach an occupied red coupe. Animate a synchroniz
 
 Also offer a scripted Tide Bank heist with a solo AI partner or a private co-op crew. Let the crew choose either of two fictional door puzzles. Give everyone a safe start, rechargeable arcade pulse bands and two synchronized floor rings. Escape by coupe, then speedboat through four gates. Swap the pilot in co-op and keep the human in control in solo. Add an original synth score, motion-sensitive vehicle sounds, alerts and mute. Show source, ZIP and prompts in the game.
 
+Build a walkable ocean park beyond the promenade. Walking must stop short of solid geometry. Face a low rail and press J or Cross to vault either way when the path and landing are clear. Keep the host in charge of contacts, landings and recovery.
+
 Verify with repeatable tests, two browser sessions and saved gameplay evidence. Include a low-cost render path. Deliver a clean repository with no private configuration, user data, credentials or restricted music. Document how to start, build, test, host and customize it.
 
 ## 01   /   A playable block
@@ -29,6 +31,8 @@ Model a courier, a second outfit and an original coupe at consistent scale. Use 
 ## 04   /   Streets and water
 
 Replace the blockout with instanced hotels, shop windows, curved masonry and a skyline with gaps. Tile brick and concrete every two metres using diffuse, normal, occlusion, roughness and height. Keep detail at grazing angles. Use shared driveway profiles, rails and dropped curbs for wheels, feet and collision. Sample the same water depth in the road shader and at each tire. Throw spray and expanding rings only where a moving wheel touches water. Animate fronds, clouds, ripples, foam and reflected sky. Add two walkable finger piers beyond the gate, capped piles and fenders. Recess parking stalls and leave a pedestrian bypass. Batch street props and parked cars. Retiming strides from measured displacement and anchoring hands to handles should keep contact on sloped boarding surfaces. Add measured surface grip, suspension, debris reactions and localized dents. Check both road ends at driving speed, in reverse and from the sidewalk. Use oriented footprints, mass, yaw inertia and friction at the contact point. Test a 1510 kg coupe against a 1840 kg patrol and 1580 kg parked cars. Mirror an offset impact to check spin direction. Project impulse into local axes to drive belt restraint, chassis lean and panel deformation. Let the cruiser coast before it rejoins the route. Keep the side barriers solid. At the centre gate require a clear footprint and at least 12.5 m/s normal velocity. Animate broken rail fragments, gravity, four buoyancy samples, water drag, displaced waves, spray and foam. Pause the room for reconnect. Allow a free tow with R or Square, or after eight seconds. Block underwater repairs and exits. Test both seats after recovery, dry repairs, replay and the heist boat transfer.
+
+Sweep a padded walker against every fence chord, post, prop, tree, car and wall. Slide along oblique contacts. Reject tall obstacles and occupied paths. Reserve the landing for both players and pedestrians. Animate a planted approach, a fixed support hand, hips and feet over the obstacle, then a soft landing into stride. Reuse the mesh elevations for the lawn, path and sand. Test a 16 m coupe reading at the south corner, a second crossing on a bend and a midair reconnect.
 
 ## 05   /   Last Light
 

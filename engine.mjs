@@ -1,5 +1,6 @@
+import {clearPoint,separate,sweep,vaultPlan,advanceVault} from './public/traverse.js'
 import {stepCitizens,guideResponse,ensureCitizens} from './public/citizens.js'
-import {setupObjects,insideObject,handleHands,stepCoach,stepProps} from './public/hands.js'
+import {setupObjects,handleHands,stepCoach,stepProps} from './public/hands.js'
 import {updateCircuit} from './public/challenge.js'
 import {recordHit,parkedBodies,stepTraffic} from './public/impact.js'
 import {floatCar,marinaContact} from './public/immersion.js'
@@ -7,7 +8,7 @@ import {advancePatrol,parkedUnit,intersectsPatrol,patrolBlocksWalker} from './pu
 import {catalog,priceFor,unavailable,receipt,totalDamage} from './public/garage.js'
 import {duration,NPC_SECONDS} from './public/transfer.js'
 import {newTake,ready,advanceTake} from './public/relay.js'
-import {drivewayOpen,innerCurb,outerRail,fixtures,dockWalk,dockMouth,dockEnd} from './public/curbs.js'
+import {drivewayOpen,innerCurb,outerRail,fixtures,dockWalk} from './public/curbs.js'
 import {tyreGrip,chassis,guideTurn,puddleDepth,wheelOffsets} from './public/road-feel.js'
 import {props,filmProps} from './public/traffic.js'
 import {lane,gates} from './public/course.js'
@@ -17,7 +18,8 @@ const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(
 const dt=1/30
 const clamp=(n,m)=>Math.min(m,Math.max(-m,n))
 const damp=(a,b,k,h)=>b+(a-b)*Math.exp(-k*h)
-const portalFront=13.4, portalBack=20, portalHalfWidth=4.5
+// Keep a shoulder-width margin inside the portico ribs and column feet.
+const portalFront=12.86, portalBack=20.16, portalHalfWidth=4.42
 
 function direction(k){
  return k.vector||[+k.includes('d')-k.includes('a'),+k.includes('w')-k.includes('s')]
@@ -26,12 +28,12 @@ export function moveRunner(p,k,locked){
  const [dx,ds]=direction(k)
  const len=Math.hypot(dx,ds),speed=6/Math.max(1,len)
  const x=p.x,s=p.s
- let nx=clamp(x+dx*speed*dt,8),ns=Math.max(-1,Math.min(locked?portalFront:28,s+ds*speed*dt))
+ let nx=clamp(x+dx*speed*dt,7.68),ns=Math.max(-1,Math.min(locked?portalFront:28,s+ds*speed*dt))
  // Sliding contact. The portico has solid wings on either side of the opening.
  // Separate the crossed face, so walking into a pillar cannot teleport a runner.
  if(ns>portalFront&&ns<portalBack&&Math.abs(nx)>portalHalfWidth){
-  if(s<=portalFront)ns=portalFront
-  else if(s>=portalBack)ns=portalBack
+  if(s<=portalFront||Math.abs(x)>portalHalfWidth&&s<16.8)ns=portalFront
+  else if(s>=portalBack||Math.abs(x)>portalHalfWidth)ns=portalBack
   else nx=clamp(nx,portalHalfWidth)
  }
  p.x=nx;p.s=ns
@@ -248,39 +250,22 @@ function park(c,s,direction){
  const slope=lane(s+.5)-lane(s-.5)
  Object.assign(c,initialRide(c),{s,x:lane(s),a:Math.atan(slope)+(direction<0?Math.PI:0)})
 }
-function onRoad(x,s,cars){
- if(cars.some(b=>Math.abs(s-b.s)<3.1&&patrolBlocksWalker(b,{x,s})))return false
- if(s>=dockMouth)return dockWalk(x,s)||(s<=225&&Math.abs(x)<=7.87)
- return s>=25&&Math.abs(x-lane(s))<=outerRail-.36&&
-  !fixtures.some(f=>f.kind!=='car'&&Math.abs(s-f.s)<f.radius+.36&&Math.hypot(x-f.x,s-f.s)<f.radius+.36)
-}
-function clearOfCar(x,s,c){
- return coupe.every(([offset,radius])=>
-  Math.hypot(x-c.x-offset*Math.sin(c.a),s-c.s-offset*Math.cos(c.a))>=radius+.36)
-}
-function walkRoad(p,k,c,cars){
- const [dx,ds]=direction(k)
- const speed=6*dt/Math.max(1,Math.hypot(dx,ds))
- const x=p.x,s=p.s
- const end=Math.abs(x)<=7.87?225:dockEnd
- const ns=Math.max(25,Math.min(end,s+ds*speed))
- const nx=lane(ns)+clamp(x+dx*speed-lane(ns),outerRail-.36)
- if(onRoad(nx,ns,cars)&&clearOfCar(nx,ns,c)){p.x=nx;p.s=ns}
- else{
-  // Preserve tangential movement along a parked car. The two overlapping
-  // wheel discs otherwise snag a straight walk back from an angled door.
-  const sin=Math.sin(c.a),cos=Math.cos(c.a)
-  const side=(x-c.x)*cos-(s-c.s)*sin
-  const along=(nx-c.x)*sin+(ns-c.s)*cos
-  const offset=Math.sign(side)*Math.max(1.32,Math.abs(side))
-  const ax=c.x+along*sin+offset*cos,as=c.s+along*cos-offset*sin
-  if(Math.abs(side)>=1.12&&Math.abs(along)<2.55&&onRoad(ax,as,cars)&&clearOfCar(ax,as,c)){
-   p.x=ax;p.s=as
-  }else if(onRoad(nx,s,cars)&&clearOfCar(nx,s,c))p.x=nx
-  else if(onRoad(x,ns,cars)&&clearOfCar(x,ns,c))p.s=ns
+function walkRoad(r,p,k,traffic,tap){
+ const [dx,ds]=direction(k),speed=6*dt/Math.max(1,Math.hypot(dx,ds))
+ const trying=Math.hypot(dx,ds)>.12
+ const plan=()=>vaultPlan(r,p,trying?dx:Math.sin(p.a),trying?ds:Math.cos(p.a),traffic)
+ if(tap&&!p.jump&&!p.vault){
+  p.vault=plan()||null
+  if(!p.vault)p.jump=dt/.8
  }
- p.moving=Math.hypot(x-p.x,s-p.s)>.0001
- if(p.moving)p.a=Math.atan2(p.x-x,p.s-s)
+ if(p.vault){
+  p.near=null;p.vaultHint=null
+  advanceVault(r,p,traffic,dt)
+  return
+ }
+ sweep(r,p,dx*speed,ds*speed,traffic)
+ if(trying&&!p.moving)p.a=Math.atan2(dx,ds)
+ p.vaultHint=p.jump?null:plan()?.kind??null
 }
 // The same board clock drives the local and remote animation. Keep the player
 // on the pavement at the door, with the visual rig responsible for the seat arc.
@@ -323,25 +308,23 @@ function advanceBoard(p,c){
  p.seat=b.kind!=='exit';p.board=null;p.moving=false;p.a=c.a
 }
 function clearExit(r,p,side){
- const cars=[r.patrol,...parkedBodies(r)]
- const c=r.ride
- // If a door opens over the curb, step to the nearest traversable point.
+ const c=r.ride,traffic=[c,r.patrol,...parkedBodies(r)]
  const dest=doorway(c,side)
- if(onRoad(dest.x,dest.s,cars)&&clearOfCar(dest.x,dest.s,c))return
+ if(clearPoint(r,dest,p,traffic,null,true)){Object.assign(p,dest);return}
  for(const offset of [side,side*2,0,Math.PI,-side,-side*2,-side*Math.PI/2]){
   const distance=Math.cos(offset)**2>.7?3:2.2
-  const x=c.x+distance*Math.sin(c.a+offset),s=c.s+distance*Math.cos(c.a+offset)
-  if(!onRoad(x,s,cars)||!clearOfCar(x,s,c))continue
-  if(r.players.some(other=>other!==p&&!other.ai&&!other.seat&&Math.hypot(x-other.x,s-other.s)<.7))continue
-  Object.assign(p,{x,s});return
+  const q={x:c.x+distance*Math.sin(c.a+offset),s:c.s+distance*Math.cos(c.a+offset)}
+  if(!clearPoint(r,q,p,traffic,null,true))continue
+  Object.assign(p,q);return
  }
+ separate(r,p,traffic,true)
 }
 function roamHints(r){
  const c=r.ride,stopped=!c.water&&c.s<224.7&&Math.hypot(c.vx,c.vs)<1
  const releasing=r.players.some(p=>p?.board?.kind==='exit')
- const busy=r.players.some(p=>p?.board)
+ const busy=r.players.some(p=>p?.board)||['arrest','release'].includes(r.response?.phase)
  for(const p of r.players)if(p){
-  p.canEnter=!p.ai&&!p.seat&&!p.board&&!p.jump&&stopped&&!releasing&&!dockWalk(p.x,p.s)&&Math.hypot(p.x-c.x,p.s-c.s)<=3.5
+  p.canEnter=p.x<lane(p.s)+13&&!p.ai&&!p.seat&&!p.board&&!p.jump&&stopped&&!releasing&&!dockWalk(p.x,p.s)&&Math.hypot(p.x-c.x,p.s-c.s)<=3.5
   p.canExit=!p.ai&&p.seat&&stopped&&!busy
  }
  r.canEnter=r.players[0]?.canEnter??false;r.canExit=r.players[0]?.canExit??false
@@ -356,18 +339,6 @@ function stageCoupe(r,s,direction){
   if(pos<27||pos>221||pos>at&&r.job?.status==='rolling')continue
   park(c,pos,direction)
   if(!cars.some(b=>intersectsPatrol(b,c))&&!r.players.some(p=>p&&!p.ai&&!p.seat&&patrolBlocksWalker(c,p)))return
- }
-}
-// A car displaced by another vehicle can stop on a walker. Find the
-// nearest clear point around the actual moved hull, including the cruiser.
-function clearTraffic(p,r,cars){
- const blocked=q=>!onRoad(q.x,q.s,cars)||!clearOfCar(q.x,q.s,r.ride)||patrolBlocksWalker(r.patrol,q)||insideObject(r,q)
- if(!cars.some(b=>patrolBlocksWalker(b,p))&&!patrolBlocksWalker(r.patrol,p))return
- for(let reach=.12;reach<6;reach+=.16)for(let n=0;n<24;n++){
-  const a=n*Math.PI/12,q={x:p.x+reach*Math.sin(a),s:p.s+reach*Math.cos(a)}
-  if(blocked(q))continue
-  Object.assign(p,q,{moving:false,reaction:{kind:'stagger',t:r.t,x:p.x,s:p.s,strength:.86}})
-  return
  }
 }
 function stepRoam(r,inputs,actions,save){
@@ -453,19 +424,10 @@ function stepRoam(r,inputs,actions,save){
    }
   }else if(p.seat)Object.assign(p,{x:c.x,s:c.s,a:c.a})
   else{
-   // A moving car cannot pin a walking partner inside its collision hull.
-   if(!clearOfCar(p.x,p.s,c)){
-    const side=(p.x-c.x)*Math.cos(c.a)-(p.s-c.s)*Math.sin(c.a)<0?-1:1
-    Object.assign(p,doorway(c,side));clearExit(r,p,side)
-   }
-   clearTraffic(p,r,cars)
-   const x=p.x,s=p.s
-   if(!p.down&&!p.touch&&!p.slide)walkRoad(p,keys(i),c,cars)
-   else p.moving=false
-   const entering=q=>Math.hypot(p.x-q.x,p.s-q.s)<.62&&Math.hypot(x-q.x,s-q.s)>Math.hypot(p.x-q.x,p.s-q.s)
-   if(patrolBlocksWalker(r.patrol,p)||insideObject(r,p)||r.citizens.some(q=>!q.hidden&&entering(q))||
-      ps.some(q=>q!==p&&!q.seat&&!q.ai&&entering(q)))Object.assign(p,{x,s,moving:false})
-   handleHands(r,p,pressed(i)||new Set(),traffic,dt)
+   if(!p.vault)separate(r,p,traffic)
+   if(p.vault||!p.down&&!p.touch&&!p.slide)walkRoad(r,p,keys(i),traffic,pressed(i)?.has('j'))
+   else {p.moving=false;p.vaultHint=null}
+   if(!p.vault)handleHands(r,p,pressed(i)||new Set(),traffic,dt)
   }
  }
  const earned=updateCircuit(r,keys,pressed,traffic,dt)
@@ -483,11 +445,17 @@ function stepRoam(r,inputs,actions,save){
  roamHints(r)
 }
 
+function plazaClear(x,s){
+ // Each terminal has a wide plinth. Its 2 m action ring remains accessible.
+ return Math.hypot(Math.max(0,Math.abs(Math.abs(x)-4)-.315),Math.max(0,Math.abs(s+7)-.28))>=.39
+}
 function entryWalk(p,dx,ds){
  const speed=6*dt/Math.max(1,Math.hypot(dx,ds))
  const x=p.x,s=p.s
- p.x=clamp(p.x+dx*speed,7.6)
- p.s=Math.max(-16,Math.min(-6,p.s+ds*speed))
+ const nx=clamp(p.x+dx*speed,7.6),ns=Math.max(-16,Math.min(-6.64,p.s+ds*speed))
+ if(plazaClear(nx,ns)){p.x=nx;p.s=ns}
+ else if(plazaClear(nx,s))p.x=nx
+ else if(plazaClear(x,ns))p.s=ns
  p.moving=Math.hypot(p.x-x,p.s-s)>.0001
  if(p.moving)p.a=Math.atan2(p.x-x,p.s-s)
 }
@@ -500,7 +468,7 @@ function spaceCompanion(lead,p){
  for(let i=0;i<=32;i++){
   const a=heading+Math.ceil(i/2)*(i%2?1:-1)*Math.PI/16
   const x=lead.x+min*Math.cos(a),s=lead.s+min*Math.sin(a)
-  if(Math.abs(x)>7.6||s< -16||s> -6)continue
+  if(Math.abs(x)>7.6||s< -16||s> -6.64||!plazaClear(x,s))continue
   p.x=x;p.s=s;p.moving=true
   return
  }
@@ -512,7 +480,10 @@ function stepEntry(r,inputs){
   e.open=advanceSecond(e.open)
   const gate=e.route==='gallery'?-4:4
   const reverse=ps[1].ai&&ps[1].x<ps[0].x
-  ps.forEach((p,i)=>entryWalk(p,gate+(i?.65:-.65)*(reverse?-1:1)-p.x,-6-p.s))
+  ps.forEach((p,i)=>{
+   const dx=gate+(i?.78:-.78)*(reverse?-1:1)-p.x
+   entryWalk(p,dx,Math.abs(dx)>.07?0:-6.64-p.s)
+  })
   if(ps[1].ai)spaceCompanion(ps[0],ps[1])
   if(e.open===1){
    r.stage='vault';r.t=0
@@ -627,7 +598,7 @@ function purchase(r,i,id){
 function start(r){
  for(const key of r.keys){inputs.delete(key);actions.delete(key)}
  Object.assign(r,{run:hex(5),breach:null,towed:null,parked:{},job:null,stage:'entry',entry:{route:null,progress:0,step:0,open:0,release:false},t:0,sync:0,gate:0,ride:initialRide(),driver:null,bots:[-1,1].map(k=>({x:k*3,s:9,hp:100})),pot:0})
- for(const [i,p] of r.players.entries())if(p)Object.assign(p,{result:null,x:i?2:-2,s:r.roam?0:-14,a:0,hp:100,energy:100,mode:1,cd:0,charge:0,down:0,hits:0,fire:0,target:0,ready:false,seat:false,moving:false,pad:false,boost:0,nextHit:2.5,jump:0,board:null,canEnter:false,canExit:false})
+ for(const [i,p] of r.players.entries())if(p)Object.assign(p,{result:null,x:i?2:-2,s:r.roam?0:-14,a:0,hp:100,energy:100,mode:1,cd:0,charge:0,down:0,hits:0,fire:0,target:0,ready:false,seat:false,moving:false,pad:false,boost:0,nextHit:2.5,jump:0,vault:null,vaultHint:null,board:null,canEnter:false,canExit:false})
  if(r.roam){
   park(r.ride,52,1)
   r.patrol=parkedUnit(0)
@@ -658,7 +629,8 @@ function step(r){
  if(r.paused||['won','lost','lobby'].includes(r.stage))return
  r.t+=dt
  for(const [i,p] of ps.entries()){
-  const tap=actions.get(r.keys[i])?.delete('j')
+  if(p.vault)continue
+  const tap=!r.roam&&actions.get(r.keys[i])?.delete('j')
   if(p.seat||p.board||p.down>0||p.ai||p.touch||p.slide)p.jump=0
   else if(p.jump)p.jump=p.jump+dt/.8>=1-1e-8?0:p.jump+dt/.8
   else p.jump=tap?dt/.8:0
@@ -837,7 +809,7 @@ for(const r of rooms.values()){
  r.ride.damage??=freshDamage();r.ride.broken??={}
  r.parked??={};r.ride.dents??={};r.ride.stun??=0
  for(const p of r.players)if(p){
-  p.online=!!p.ai;p.jump??=0;p.board??=null;p.canEnter??=false;p.canExit??=false
+  p.online=!!p.ai;p.jump??=0;p.vault??=null;p.board??=null;p.canEnter??=false;p.canExit??=false
   if(r.roam&&p.ai)p.seat=false
  }
  if(r.roam){

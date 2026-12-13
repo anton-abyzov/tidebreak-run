@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {shoreRows,shoreEdges,shoreLevels,lawn,path,dune,parkHeight,groves,pavilions,parasols} from './terrain.js'
 import {pavements,crossings,parkingOffset,bayWidth,bayLength,bayEdge} from './traffic.js'
 import {driveways,curbHeight,walkHeight,outerRail,surfaceHeight,fixtures} from './curbs.js'
 import {createMasonry} from './masonry.js'
@@ -781,7 +782,7 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
    const size=scale*1.32
    instance(canopy,boughs,0xffffff,tipX,tipY,tipS,size,size,size,a)
   }else{
-   const tilt=lean*1.51,reach=h*Math.sin(tilt),rise=h*Math.cos(tilt)
+   const tilt=park?lean*.45-.097:lean*1.51,reach=h*Math.sin(tilt),rise=h*Math.cos(tilt)
    tipX=x+Math.cos(a)*reach;tipY=y+rise;tipS=s-Math.sin(a)*reach
    const thickness=.86+.24*scale+.09*Math.sin(s)
    instance(far?pierStem:stem,bark,0xe2c3a4,(x+tipX)/2,y+rise/2,(s+tipS)/2,thickness,h/7,thickness,a,0,-tilt)
@@ -905,12 +906,10 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  meadow.color.setRGB(.79,1.54,.71)
  const turf=finish('leafy_grass',1,1,.64),sand=finish('coast_sand_02',1,1,.45)
  turf.color.setRGB(.45,1.38,.39);sand.color.setRGB(2.35,2.21,2.13)
- const lawn=s=>lane(s)+13.5,path=s=>lawn(s)+4.45+2*Math.sin(.103*s)
- const dune=s=>lawn(s)+12.8+1.23*Math.sin(.22*s)
- const tide=s=>48+.45*lane(s)+1.45*Math.sin(.17*s)
- function band(left,right,y1,y2,material,scale){
+ function band(i,material,scale){
+  const left=shoreEdges[i],right=shoreEdges[i+1],y1=shoreLevels[i],y2=shoreLevels[i+1]
   const v=[],uv=[],idx=[]
-  for(let s=24;s<=226;s++){
+  for(const s of shoreRows){
    const l=left(s),r=right(s),j=v.length/3
    v.push(l,y1,-s,r,y2,-s);uv.push(l/scale,s/scale,r/scale,s/scale)
    if(j)idx.push(j-2,j-1,j,j,j-1,j+1)
@@ -921,7 +920,7 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
   const b=new T.Mesh(g,material);b.receiveShadow=true;street.add(b)
  }
  const walk=pavers.clone();walk.color.setRGB(1.86,1.62,1.37)
- band(lawn,path,.401,.435,meadow,2.51)
+ band(0,meadow,2.51)
  // Bent ribbons have darker bases and translucent-looking sunlit tips.
  // Distribute them in irregular seams without changing the tree layout.
  const blades=[],tones=[],tufts=[]
@@ -931,7 +930,7 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
   const s=24+noise()*201,edge=i%4
   tufts.push({s,start:blades.length/3})
   const x=[lawn(s)+noise()**2*1.6,path(s)-noise()**2*.88,path(s)+2.65+noise()*.33,dune(s)-noise()*.71][edge]
-  const y=[.4,.43,.43,.54][edge]-.015
+  const y=parkHeight(x,s)-.015
   const scale=(.083+.115*noise())*(edge===3?1.8:1)
   const color=new T.Color([0x7f9a44,0xb5b967,0x739040,0x647734][i%4])
   for(let j=0;j<(low?6:10);j++){
@@ -965,8 +964,8 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  }
  const grasses=new T.Mesh(fringe,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
  grasses.material.emissive.setRGB(.028,.033,.005);grasses.receiveShadow=true;street.add(grasses)
- band(path,s=>path(s)+2.65,.435,.435,walk,3)
- band(s=>path(s)+2.65,dune,.435,.55,turf,4.7)
+ band(1,walk,3)
+ band(2,turf,4.7)
  // Dark, smoother sand holds a damp edge above the waterline.
  sand.onBeforeCompile=shader=>{
   shader.vertexShader='varying float beachY;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -978,9 +977,9 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
    roughnessFactor=mix(roughnessFactor,.22,soaked);
   `)
  }
- band(dune,tide,.55,-.64,sand,7.4)
+ band(3,sand,7.4)
  // Wet sand extends below the animated run-up and is exposed at low tide.
- band(tide,s=>tide(s)+7,-.64,-1.47,sand,7.4)
+ band(4,sand,7.4)
  const ocean=new T.MeshStandardMaterial({color:0x297d92,roughness:.29,metalness:.14})
  // At long range use a single opaque water plane under the slip instead
  // of rendering a second reflected scene from the far end of the street.
@@ -988,13 +987,49 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  inlet.rotation.x=-Math.PI/2;inlet.position.set(0,-1.24,-348.5)
  bay.add(inlet)
  // Fill the distant horizon behind the marina without covering the playable water.
- const horizon=new T.Mesh(new T.PlaneGeometry(363,320),ocean)
- horizon.rotation.x=-Math.PI/2;horizon.position.set(268.5,-.81,-385)
+ const horizon=new T.Mesh(new T.PlaneGeometry(700,670),ocean)
+ horizon.rotation.x=-Math.PI/2;horizon.position.set(424,-.98,-561)
  bay.add(horizon)
- for(let i=0;i<25;i++){
-  const s=30+i*7.95
-  if(i%4!==1)palm(lawn(s)+1.38,s,.424,4.8+random()*4.4,true)
-  if(i%4!==2)palm(dune(s)-1.84,s+1,.536,6+random()*5,true)
+ // Close the sand cut facing the marina inlet. A stone coping leads
+ // into the existing eastern pier without extending into the boat lane.
+ box(28.75,-.52,226.16,30.5,2.12,.35,cream,masonry)
+ box(28.75,.59,226.16,30.5,.135,.45,cream,concrete)
+ box(13.42,-.15,5,.16,1.1,38,cream,concrete)
+ // Roped dune closures sit beyond the playable station limits. Anchor
+ // them to the existing rail end posts, outside the landing and dock mouth.
+ for(const s of [25,225.25]){
+  const railS=s===25?25:225,railX=lane(railS)+outerRail+.125
+  const first=lawn(s)+.23,last=shoreEdges[4](s)-3.5
+  const spans=Math.ceil((last-first)/2.53),step=(last-first)/spans
+  const startHeight=parkHeight(first,s)+.81
+  const tie=Math.hypot(first-railX,s-railS)
+  box((railX+first)/2,startHeight,(s+railS)/2,tie,.046,.046,0xddba83,matte,Math.atan2(railS-s,first-railX))
+  let prev=startHeight
+  for(let i=0;i<=spans;i++){
+   const x=first+i*step,y=parkHeight(x,s)
+   const end=i===0||i===spans,r=end?.099:.077
+   const timber=[0x826042,0x936d4a,0x796048][i%3]
+   column(x,y+.43,s,r,1.08,timber)
+   column(x,y+.96,s,r+.006,.07,ink)
+   column(x,y+.899,s,r+.002,.048,i%3?cream:0xffad27)
+   column(x,y+.81,s,r+.012,.064,0xcd9c63)
+   if(i){
+    const parts=low?4:7
+    let from=prev
+    for(let j=1;j<=parts;j++){
+     const u=j/parts,dx=step/parts
+     const to=prev+(y+.81-prev)*u-.55*u*(1-u)
+     const rise=to-from
+     instance(cube,matte,0xd6b180,x-step+(j-.5)*dx,(from+to)/2,s,
+      Math.hypot(dx,rise)+.004,.045,.045,0,0,Math.atan2(rise,dx))
+     from=to
+    }
+   }
+   prev=y+.81
+  }
+ }
+ for(const {s,trees} of groves){
+  for(const t of trees)palm(t.x,t.s,parkHeight(t.x,t.s),t.tall?6+random()*5:4.8+random()*4.4,true)
   for(let j=0;j<3;j++){
    const z=s+j*1.68,scale=.45+random()*.49
    instance(shrubs,fronds,j%2?0xf2eab5:0xbada87,dune(z)-.5,.63,z,scale,.34,scale,random()*6)
@@ -1032,8 +1067,42 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
   badge.transparent=false
   instance(sheet,badge,0xffffff,x,3.64,s-2.401,3.33,.98,1)
  }
- pavilion(75,0x02b5bc,0xed426e,0xffcf45)
- pavilion(167,0xf96650,0x15bfc4,0xffdd62)
+ pavilion(pavilions[0],0x02b5bc,0xed426e,0xffcf45)
+ pavilion(pavilions[1],0xf96650,0x15bfc4,0xffdd62)
+ // Sewn alternating panels and scalloped valances share a single batch.
+ // The shade rests above head height even on the uphill side of the sand.
+ const canvas=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.88})
+ const parasolCloth=new T.BufferGeometry(),panels=[],dyes=[]
+ for(let i=0;i<12;i++){
+  const panel=(u,r,y)=>{
+   const a=(i+u)*Math.PI/6
+   return [Math.cos(a)*r,y,Math.sin(a)*r]
+  }
+  for(let j=0;j<2;j++){
+   const u=j/2,v=u+.5
+   const p=panel(u,.82,-.17),q=panel(v,.82,-.17)
+   const a=panel(u,1.53,-.49),b=panel(v,1.53,-.49)
+   const c=panel(u,1.53,u?-.64:-.56),d=panel(v,1.53,v===1?-.56:-.64)
+   panels.push(0,0,0,...q,...p,...p,...q,...a,...a,...q,...b,...a,...b,...c,...c,...b,...d)
+   for(let n=0;n<15;n++)dyes.push(...(i%2?[1,.97,.83]:[.012,.35,.49]))
+  }
+ }
+ parasolCloth.setAttribute('position',new T.Float32BufferAttribute(panels,3))
+ parasolCloth.setAttribute('color',new T.Float32BufferAttribute(dyes,3))
+ parasolCloth.computeVertexNormals()
+ for(const [i,{x,s}] of parasols.entries()){
+  const y=parkHeight(x,s),h=2.95+.09*Math.cos(s)
+  column(x,y+h/2,s,.062,h+.09,0xd7ab77)
+  instance(parasolCloth,canvas,i%2?0xfffbe5:0xc7ffff,x,y+h,s,1,1,1,s)
+  instance(ball,matte,cream,x,y+h+.045,s,.1,.079,.1)
+ }
+ // Continue the grove around the bank corner beyond the walking area.
+ const beforeGrove=seed
+ for(let i=0;i<12;i++){
+  const s=12-i*7.8
+  palm(dune(s)-1.52,s,.511,5.8+1.87*Math.cos(i*1.4),true)
+ }
+ seed=beforeGrove
  // Green Florida street blades and mast-arm signal clusters.
  function blade(text,w,h,x,y,s,angle=0){
   const cvs=document.createElement('canvas');cvs.width=768;cvs.height=176

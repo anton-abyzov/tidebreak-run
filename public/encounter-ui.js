@@ -12,7 +12,15 @@ export function encounterUI(r,p,pad){
  for(const id of ['cycle','orb','project'])$(id).hidden=!walk||!active
  if(walk){
   if(canStart&&!active)text('hint',pad?'Circle contact · L2 + ↑ Neon Circuit · Options help':'X contact · N Neon Circuit · H controls')
-  if(p.near&&!active){
+  if(!active&&p.vault){
+   text('task',p.vault.kind==='rail'?'Over the rail':'Clear the obstacle')
+   text('hint',p.jump<.78?'Keep moving to run on landing':'Landing')
+   text('gear','Free roam')
+  }else if(!active&&p.vaultHint){
+   const key=pad?'Cross':matchMedia('(pointer:coarse)').matches?'Jump':'J'
+   text('hint',key+'  ·  '+(p.vaultHint==='rail'?'Vault rail':'Clear obstacle')+'   /   Hold direction to run on')
+  }
+  if(p.near&&!active&&!p.vault){
    text('task',names[p.near]+'  ·  '+manual)
    text('hint',p.near==='coach'?'Practice only  /  Step back to dodge the reply':'Press once, then let the movement finish')
    if(p.near==='coach')text('gear','Balance  '+(p.guard??100)+'%')
@@ -62,7 +70,10 @@ export function encounterUI(r,p,pad){
   text('task',state[0]);text('hint',p===r.players[r.driver]?state[1]:'Stay with your driver')
   text('flash',q.phase==='arrest'?'Release in '+Math.max(1,Math.ceil(q.until-r.t))+' s':'')
   $('job').hidden=$('charge').hidden=true
-  if(q.phase==='arrest'||q.phase==='release')$('gas').hidden=$('brake').hidden=$('action').hidden=true
+  if(q.phase==='arrest'||q.phase==='release'){
+   $('gas').hidden=$('brake').hidden=$('action').hidden=true
+   text('gear',q.phase==='arrest'?'Wait for release':'All clear')
+  }
  }
  if(p.seat&&r.t-r.released<2.1)text('flash','Released  ·  Back on Ocean Drive')
 }

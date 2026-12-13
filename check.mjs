@@ -57,7 +57,7 @@ try{
    const p=r.players[i];let k=''
    damage||=p.hp<100;charged||=p.charge>0;selected||=p.mode===2
    if(phase==='entry'&&!i&&r.entry.progress<1){
-    k=p.x> -3.45?'a':p.x< -4.55?'d':p.s< -7.45?'w':'e'
+    k=Math.hypot(p.x+4,p.s+7)<1.75?'e':p.x> -3.45?'a':p.x< -4.55?'d':'w'
    }
    if(phase==='vault')k=(p.s<11.6?'w':'')+(r.t>3.2?'2f':'2')
    if(phase==='exit')k='w'

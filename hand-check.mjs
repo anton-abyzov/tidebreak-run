@@ -130,7 +130,7 @@ function door(){
  timed(sim,leaf,'reach')
  wait(18);assert.equal(leaf.goal,0);walk(kioskPoint(.65,.58));wait(26);assert.equal(leaf.open,0)
  console.log('door opened after obstruction cleared, then closed')
- walk(kioskPoint(.72,2.94));walk(kioskPoint(-.68,2.84));walk(kioskPoint(-.54,1.95))
+ walk(kioskPoint(.72,2.94));walk(kioskPoint(-.68,2.84));walk(kioskPoint(-.59,1.95))
  step('x');assert.equal(p.touch.kind,'miss')
  wait(13);assert.equal(p.touch.result,'miss');assert.equal(leaf.goal,0)
  console.log('solid kiosk jamb blocks a reach within range')

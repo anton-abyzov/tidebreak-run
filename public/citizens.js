@@ -1,3 +1,4 @@
+import {hardClear,reserved} from './traverse.js'
 import {lane} from './course.js'
 import {outerRail,fixtures} from './curbs.js'
 import {parkedBodies} from './impact.js'
@@ -44,16 +45,20 @@ function obstacles(r){
    for(let i=0;i<=5;i++)objects.push({x:d.x+(d.endX-d.x)*i/5,s:d.s+(d.endS-d.s)*i/5,radius:.075})
   }
  }
- return {cars:cars.filter(Boolean),objects,people:[...r.citizens,...r.players.filter(p=>p&&!p.ai&&!p.seat)]}
+ return {room:r,cars:cars.filter(Boolean),objects,people:[...r.citizens,...r.players.filter(p=>p&&!p.ai&&!p.seat)]}
 }
 function clear(q,p,scene){
  const across=Math.abs(q.x-lane(q.s))
  if(q.s<25.5||q.s>224.35||across>outerRail-.38)return false
  if(p.role==='walker'&&(q.x-lane(q.s))*paths[p.id][0]<8.62)return false
+ if(!hardClear(scene.room,q,null,.37))return false
  for(const f of nearby[Math.floor(q.s)])if(distance(q,f)<f.radius+.37)return false
  for(const f of scene.objects)if(Math.abs(q.s-f.s)<f.radius+.37&&distance(q,f)<f.radius+.37)return false
  for(const c of scene.cars)if(Math.abs(q.s-c.s)<3.1&&patrolBlocksWalker(c,q))return false
- for(const other of scene.people)if(other!==p&&!other.hidden&&Math.abs(q.s-other.s)<.72&&distance(q,other)<.72)return false
+ for(const other of scene.people)if(other!==p&&!other.hidden){
+  if(other.vault&&reserved(other.vault,q))return false
+  if(Math.abs(q.s-other.s)<.72&&distance(q,other)<.72)return false
+ }
  return true
 }
 function idle(p,action='idle'){

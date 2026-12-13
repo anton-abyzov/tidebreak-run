@@ -10,6 +10,8 @@ import {setupVehicles} from './vehicles.js'
 import {setupBoarding} from './boarding.js'
 import {props,pavements,parkingOffset} from './traffic.js'
 import {addQuay,terminatePaint} from './quay.js'
+import {clearPoint} from './traverse.js'
+import {parkedBodies} from './impact.js'
 import {surfaceHeight,innerCurb} from './curbs.js'
 import {setupSpray} from './spray.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
@@ -26,12 +28,12 @@ import {addDistrict} from './district.js'
 import {addInterior} from './interior.js'
 import {lane,wave,gates} from './course.js'
 const colors=[0xff503c,0x32ffdd],white=0xfff6ce,gold=0xffdd55,navy=0x132432
-export async function init(read,me,{capture=false}={}){
+export async function init(read,me,{capture=false,quality='auto'}={}){
  const probe=document.createElement('canvas').getContext('webgl2')
  if(!probe)throw new Error('WebGL 2 is unavailable')
  const ext=probe.getExtension('WEBGL_debug_renderer_info')
  const software=ext&&/swiftshader|llvmpipe|software/i.test(probe.getParameter(ext.UNMASKED_RENDERER_WEBGL))
- const low=!capture&&(software||(navigator.deviceMemory||8)<=4||matchMedia('(pointer:coarse)').matches)
+ const low=quality==='low'||!capture&&(software||(navigator.deviceMemory||8)<=4||matchMedia('(pointer:coarse)').matches)
  probe.getExtension('WEBGL_lose_context')?.loseContext()
  const renderer=new T.WebGLRenderer({antialias:!low,powerPreference:'high-performance'})
  renderer.shadowMap.enabled=!low;renderer.shadowMap.type=low?T.BasicShadowMap:T.PCFShadowMap
@@ -236,7 +238,7 @@ export async function init(read,me,{capture=false}={}){
   o.rotation.x=-Math.PI/2;o.castShadow=o.receiveShadow=false;return o
  }
  // Retain only nearby parked vehicles in the draw list. Share meshes and textures.
- const parked=[]
+ const parked=[],bays=parkedBodies({})
  for(const {side:k,parking} of pavements)for(const s of parking){
   const a=Math.atan(lane(s+.5)-lane(s-.5))
   const group=new T.Group(),copy=car.clone()
@@ -246,6 +248,7 @@ export async function init(read,me,{capture=false}={}){
   const sh=shade(3.8,7);sh.position.y=.016;group.add(sh)
   scene.add(group);parked.push(group)
  }
+ const normalAxis=new T.Vector3(0,0,1),slopeNormal=new T.Vector3()
  const foot=people.map(()=>shade(1.6,1.3)),under=shade(4.6,7.5)
  const spray=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:feather,transparent:true,opacity:.55,depthWrite:false,color:0xf7dbac}),32)
  spray.frustumCulled=false;scene.add(spray)
@@ -371,19 +374,24 @@ export async function init(read,me,{capture=false}={}){
    const d=drones[i];d.visible=stage==='vault'&&b.hp>0;d.position.set(b.x,2.4+Math.sin(elapsed*3+i)*.32,-b.s);d.rotation.z=.13*Math.sin(elapsed*4);d.rotation.x=.24
    d.userData.fans.forEach((fan,j)=>fan.rotation.y=elapsed*(j?45:-45))
   }
+  const traffic=r.roam?[r.ride,r.patrol,...bays.map((b,i)=>r.parked?.[i]??b)]:null
   for(const [i,p] of r.players.entries()){
-   const {body,mixer,run,idle}=people[i]
+   const {body,mixer}=people[i]
    body.visible=!(r.roam&&p.ai)&&(!p.seat||sail||!!p.board)
    const actor=people[i]
-   actor.ground.lerp(v3.set(p.x,.014,-p.s),changed||!p.moving?mix:1-Math.exp(-dt*12))
-   actor.ground.y=.014+(r.roam?stepHeight(actor.ground.x,-actor.ground.z):0)
+   const v=p.vault
+   actor.ground.lerp(v3.set(p.x,.014,-p.s),changed||v||actor.vaulting?1:!p.moving?mix:1-Math.exp(-dt*12))
+   actor.vaulting=!!v
+   if(r.roam&&!v&&!p.board&&!p.seat&&!clearPoint(r,{x:actor.ground.x,s:-actor.ground.z},p,traffic))actor.ground.copy(v3)
+   const ground=v?T.MathUtils.lerp(stepHeight(v.x,v.s),stepHeight(v.ex,v.es),T.MathUtils.smoothstep(p.jump,.14,.82)):stepHeight(actor.ground.x,-actor.ground.z)
+   actor.ground.y=.014+(r.roam?ground:0)
    body.position.copy(actor.ground)
    // Animation and foot planting work in a local, level ground frame.
    body.position.y=.014
-   const facing=Math.PI-p.a
-   actor.facing+=Math.atan2(Math.sin(facing-actor.facing),Math.cos(facing-actor.facing))*(changed?1:1-Math.exp(-dt*14))
+   const facing=Math.PI-(v?.a??p.a)
+   actor.facing+=Math.atan2(Math.sin(facing-actor.facing),Math.cos(facing-actor.facing))*(changed||v?1:1-Math.exp(-dt*14))
    body.rotation.set(0,actor.facing,0)
-   run.weight+=((p.moving?1:0)-run.weight)*mix;idle.weight=1-run.weight;if(people[i].neckTurn)people[i].head.rotateY(-people[i].neckTurn)
+   if(people[i].neckTurn)people[i].head.rotateY(-people[i].neckTurn)
    mixer.update(dt)
    people[i].update(dt,p,elapsed)
    const wrist=people[i].pose(dt,p,elapsed,stage)
@@ -493,7 +501,7 @@ export async function init(read,me,{capture=false}={}){
   if(r.roam)for(const [i,p] of r.players.entries()){
    if(p.board?.t>0||p.seat)continue
    const b=people[i].body
-   b.position.y+=stepHeight(b.position.x,-b.position.z)
+   b.position.y+=p.vault?people[i].ground.y-.014:stepHeight(b.position.x,-b.position.z)
   }
   // The tinted shell is opaque when both doors close. Preserve active
   // seating poses but skip the two fully occluded skinned meshes.
@@ -507,10 +515,17 @@ export async function init(read,me,{capture=false}={}){
    const p=r.players[i],b=people[i].body
    o.visible=b.visible&&!p.seat&&!sail
    o.position.set(b.position.x,.025+(r.roam?surfaceHeight(b.position.x,-b.position.z):0),b.position.z)
-   o.material.opacity=.85-.52*Math.sin((p.jump||0)*Math.PI)
+   // Let the soft shadow meet the sand on both sides of the slope.
+   const x=b.position.x,s=-b.position.z
+   if(r.roam&&x>lane(s)+13.5){
+    const dx=surfaceHeight(x-.25,s)-surfaceHeight(x+.25,s)
+    const dz=surfaceHeight(x,s+.25)-surfaceHeight(x,s-.25)
+    o.quaternion.setFromUnitVectors(normalAxis,slopeNormal.set(dx,.5,dz).normalize())
+   }else o.rotation.set(-Math.PI/2,0,0)
+   o.material.opacity=.85-(p.jump?.56*(people[i].pose.air||0):0)
   })
   const center=focusPoint.copy(ride?vehicle.position:people[me].ground)
-  if(self.jump){const u=limit((self.jump-.15)/.64,0,1);center.y+=.44*u*(1-u)}
+  if(self.jump&&!reduceMotion)center.y+=(self.vault?.16:.11)*(people[me].pose.air||0)
   // Keep the nearby coupe in view without changing the walking axes.
   if(!ride&&r.roam&&!transition&&!orbit.active){
    const near=1-T.MathUtils.smoothstep(center.distanceTo(car.position),3.7,7.5)

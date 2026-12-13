@@ -1,4 +1,5 @@
 import {Vector3,MathUtils} from 'three'
+import {parkSolids} from './terrain.js'
 import {fixtures,outerRail,surfaceHeight} from './curbs.js'
 const clamp=MathUtils.clamp
 export function orbitControls(canvas,read,seat){
@@ -87,8 +88,8 @@ export function orbitControls(canvas,read,seat){
 // Sweep the boom in physical space. Cars use oriented bounds so the camera
 // can still slip past a bumper on a curve. Only test nearby parked cars.
 const correctedAim=new Vector3()
-const obstacles=fixtures.filter(o=>o.kind!=='car')
-const fixtureTops={lamp:6.6,beacon:6.6,signal:7.6,palm:10,bed:1.6,bollard:1.46,bench:1.49,bin:1.43}
+const obstacles=fixtures.filter(o=>o.kind!=='car').concat(parkSolids)
+const fixtureTops={pavilion:5.2,stair:2.8,parasol:3.2,lamp:6.6,beacon:6.6,signal:7.6,palm:10,bed:1.6,bollard:1.46,bench:1.49,bin:1.43}
 export function safeBoom(cam,focus,cars,lane,aim=focus,breached=false){
  const dx=cam.position.x-focus.x,dz=cam.position.z-focus.z
  // For a high boom, lift the ray over the guardrail before contracting it.
@@ -149,7 +150,11 @@ export function safeBoom(cam,focus,cars,lane,aim=focus,breached=false){
    if(edge<=1.46)return false
    return s>225.69&&y<1.32
   }
-  if(lateral>outerRail-.13||y<surfaceHeight(x,s)+.14)return true
+  // Above the rail the boom can follow a vault in either direction.
+  // Only the inland side ends in a continuous building wall.
+  const east=x-lane(s)
+  if(east< -outerRail+.13||y<surfaceHeight(x,s)+.14)return true
+  if(Math.abs(east-outerRail-.125)<.31&&y<1.58)return true
   if(lateral>8.12&&(s<25.14||s>224.86)&&y<1.56)return true
   return s<22||s>228||((s<24.29||s>225.71)&&y<1.3)||
    (y<.46&&(s<24.8||s>225.2))

@@ -1,3 +1,4 @@
+import {path,dune,parkLimit} from './terrain.js'
 import {marks,names,point} from './relay.js'
 import {lane,gates} from './course.js'
 
@@ -34,7 +35,10 @@ function chart(){
  <path stroke="#f2f0e2" stroke-width="4" fill="none" d="M0 28H76L94 72 45 139 111 235M18 0V224M0 83H85M0 176H69M271 0V65L370 130"/>
  ${city.join('')}
  <path d="M0 0H370V510H0Z" fill="url(#grid)"/>
- <polyline points="${line(road)}" stroke="#fcf7df" stroke-width="21" fill="none"/>
+ <polygon points="${line([...road.map(([,s])=>[dune(s),s]),...road.map(([,s])=>[parkLimit(s),s]).reverse()])}" fill="#efdfbd"/>
+ <polyline points="${line(road.map(([,s])=>[path(s)+1.3,s]))}" stroke="#ffedc6" stroke-width="2.6" fill="none"/>
+ <polyline points="${line(road.map(([x,s])=>[x+13.025,s]))}" stroke="#1a6559" stroke-dasharray="3 2" stroke-width="1.5" fill="none"/>
+ <polyline points="${line(road)}" stroke="#fcf7df"  stroke-width="21" fill="none"/>
  <polyline points="${line(road)}" stroke="#526778" stroke-width="15" fill="none"/>
  <polyline id="roadPath" points="${line([[0,-14],[0,12],...road])}" stroke="#ff6c48" stroke-width="4" fill="none"/>
  <polyline id="seaPath" points="${line([[0,226],...gates.map(([s,x])=>[x,s])])}" stroke="#ffdf92" stroke-width="3" stroke-dasharray="5 5" fill="none"/>
@@ -133,7 +137,7 @@ export function installMap(read,seat,reset){
   $('plazaMe').setAttribute('transform','translate('+(150+p.x*15)+' '+(10+(-p.s-5)*8)+')')
   $('plazaWay').setAttribute('d','M'+(150+p.x*15)+' '+(10+(-p.s-5)*8)+' L'+(150+x*15)+' 26')
   text('mapTitle',r.roam?'Free roam':entry?'Choose a door':routeName[choice]+' route')
-  text('mapGoal',entry?(choice==='gallery'?'West ring · Hold '+action+' once.':'East ring · Hold '+action+', release, then hold again.')+' Either player can unlock the door.':r.roam?r.ride.water?'Marina recovery · Free tow back to Ocean Drive':position.s>202?r.breach?'Marina · Gate open. Walk out along either dock.':'Marina · Amber centre gives way at 45 km/h. Solid ends.':ride?'Follow Ocean Drive. Brake to a stop to exit.':'Return to the coupe at the gold ring.':$('task').textContent)
+  text('mapGoal',entry?(choice==='gallery'?'West ring · Hold '+action+' once.':'East ring · Hold '+action+', release, then hold again.')+' Either player can unlock the door.':r.roam?r.ride.water?'Marina recovery · Free tow back to Ocean Drive':position.x>lane(position.s)+13.025?'Beach park · Face the low rail and tap '+(pad?'Cross':'J')+' to return.':position.s>202?r.breach?'Marina · Gate open. Walk out along either dock.':'Marina · Amber centre gives way at 45 km/h. Solid ends.':ride?'Follow Ocean Drive. Brake to a stop to exit.':'Gold ring · Coupe. Vault the low ocean rail with '+(pad?'Cross.':'J.'):$('task').textContent)
   text('mapProgress',r.roam?'Waterfront  /  '+Math.round(position.s-24)+' m from the bank':(entry?'Plaza':r.stage==='vault'?'Bank':r.stage==='exit'?'Getaway':ride?'Waterfront':'Finish')+'   /   '+r.gate+' of 4 gates')
   text('mapKeys',touch?'Tap a door, then Resume':pad?'D-pad ← → select · Cross resume':'← → select · Enter or M resume')
   $('mapKeys').hidden=!entry

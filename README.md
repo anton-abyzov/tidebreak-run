@@ -28,7 +28,7 @@ The Node server reads `public/` and the installed Three.js modules directly. The
 | --- | --- | --- |
 | Move or steer | W A S D | Left stick |
 | Orbit | Drag or arrow keys | Right stick |
-| Jump | J | Cross |
+| Jump or vault | J | Cross |
 | Reach, spar with the coach, open a kiosk door or push a prop | X | Circle |
 | Start or stop Neon Circuit on foot | N | L2 + D-pad Up |
 | Aim and cycle between beacons | Shift and T | L2 and L2 + R3 |
@@ -43,6 +43,8 @@ The Node server reads `public/` and the installed Three.js modules directly. The
 | Garage | G | L3 |
 | Map | M | D-pad down or Share |
 | Controls and modes | H | Options |
+
+**Beach access.** Walk toward the low blue railing on the ocean side until the vault hint appears. Press J or Cross once. On the grass, turn back toward the railing and repeat. Move along the rail if a sign, car or pedestrian blocks the landing. Jumping in open space still works.
 
 **Practice on foot.** Open the map to find the coach and the kiosk near the starting block. Face the coach, cart, cooler or door and wait for the hand prompt. Press once, then let the movement finish. Step back to avoid the coach’s reply. The heavier cart rolls less than the cooler. The door stops if a person is in its way.
 
@@ -97,6 +99,7 @@ node officer-check.mjs
 node traffic-rescue-check.mjs
 node hand-check.mjs
 node encounter-check.mjs
+node traverse-check.mjs
 node encounter-play.mjs http://127.0.0.1:4387
 node circuit-play.mjs http://127.0.0.1:4387
 node spray-check.mjs
