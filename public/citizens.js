@@ -57,7 +57,7 @@ function clear(q,p,scene){
  for(const c of scene.cars)if(Math.abs(q.s-c.s)<3.1&&patrolBlocksWalker(c,q))return false
  for(const other of scene.people)if(other!==p&&!other.hidden){
   if(other.vault&&reserved(other.vault,q))return false
-  if(Math.abs(q.s-other.s)<.72&&distance(q,other)<.72)return false
+  if(Math.abs(q.s-other.s)<.72&&distance(q,other)<(other.role?.72:.659))return false
  }
  return true
 }
@@ -67,7 +67,10 @@ function idle(p,action='idle'){
 // Sample short arcs around a body. Test the actual next step as well as
 // both look-ahead distances, so a pole cannot hide between waypoints.
 function walk(p,goal,pace,action,dt,scene){
- const a=facing(p,goal),step=Math.min(distance(p,goal),pace*dt)
+ const a=facing(p,goal)
+ const casual=action==='walk'
+ const speed=casual?Math.min(pace,(p.speed||0)+4.6*dt):pace
+ const step=Math.min(distance(p,goal),speed*dt)
  if(step<.001){idle(p);return false}
  let best=-Infinity,choice
  for(const delta of turns){
@@ -80,7 +83,11 @@ function walk(p,goal,pace,action,dt,scene){
   if(score>1.1)break
  }
  if(!choice){idle(p);return false}
- p.x=choice.q.x;p.s=choice.q.s;face(p,choice.angle,dt)
+ face(p,choice.angle,dt)
+ // Plant before reversing direction. Do not drag the feet backwards
+ // while the body is still facing the previous waypoint.
+ if(casual&&Math.cos(p.a-choice.angle)<.27){idle(p,'turn');return true}
+ p.x=choice.q.x;p.s=choice.q.s
  p.moving=true;p.speed=step/dt;p.action=action
  return true
 }
@@ -88,7 +95,86 @@ function react(p,source,t,kind,strength){
  if(p.reaction&&t-p.reaction.t<1.35&&strength<=p.reaction.strength)return
  p.reaction={kind,t,x:source.x,s:source.s,strength}
 }
+// Attention is separate from the traffic stop state machine. A person
+// turning to watch the street cannot issue a warning or start a pursuit.
+function notice(p,r,scene){
+ const t=r.t,officer=p.role==='officer'
+ let best
+ function consider(kind,q,radius,priority,source,high=0){
+  if(Math.abs(q.s-p.s)>radius)return
+  const d=distance(p,q)
+  if(d>=radius)return
+  const score=priority+.85*(1-d/radius)
+  if(!best||score>best.score)best={kind,source,x:q.x,s:q.s,high,d,score}
+ }
+ for(const [i,q] of r.players.entries()){
+  if(!q||q.ai||q.seat||q.board||!Number.isFinite(q.x))continue
+  const d=distance(p,q)
+  if(d>12)continue
+  if(q.jump){
+   consider(q.vault?'vault':'jump',q,officer?11:7,3,i,Math.sin(q.jump*Math.PI))
+  }else if(q.touch&&t-q.touch.t<.58){
+   consider('gesture',q,officer?7:4,2,i)
+  }else if(q.moving&&Math.cos(facing(q,p)-q.a)>.3){
+   consider('approach',q,officer?8:4.8,1,i)
+  }else if(d<(officer?3:1.8)){
+   consider('pass',q,officer?3:1.8,.25,i)
+  }
+ }
+ for(const o of scene.objects){
+  if(speed(o)<.28)continue
+  consider('rolling',o,officer?10:6,3.5,o.kind,-.4)
+ }
+ for(const c of scene.cars){
+  const h=c.hit
+  if(!h||h.speed<2.5||t-h.time<0||t-h.time>.31)continue
+  consider('impact',Number.isFinite(h.x)&&Number.isFinite(h.s)?h:c,officer?16:10,5,h.time)
+ }
+ const prev=p.notice
+ if(prev&&t>prev.until)p.notice=null
+ if(!best){
+  if(!p.notice)p.greeted=null
+  return p.notice
+ }
+ const {kind,source,x,s,high,d,score}=best
+ const same=prev?.kind===kind&&prev.source===source
+ // Glances have a finite duration. Do not retrigger a greeting each
+ // tick while someone is standing beside the officer.
+ if(same&&p.notice){
+  Object.assign(prev,{x,s,high,d})
+  if(kind!=='pass')prev.until=t+.76
+ }else if((!p.notice||score>prev.score||t>prev.t+.9)&&
+    !(kind==='pass'&&p.greeted===source)){
+  p.notice={kind,source,x,s,high,d,score,t,until:t+(kind==='pass'?1.42:1.17)}
+  if(kind==='pass'||kind==='approach')p.greeted=source
+ }
+ if(p.notice?.kind==='rolling'&&!officer&&d<2.45&&kind==='rolling')
+  react(p,best,t,'brace',.56)
+ return p.notice
+}
+
+// Step to the open side of an approaching runner, then resume the
+// original route. Keep the chosen side until they pass, even on bends.
+function yieldPath(p,n,scene,dt,t){
+ if(!n||!['approach','vault','jump','pass','rolling'].includes(n.kind))return false
+ if(n.d>2.7||t-n.t>.93||t>n.until-.41)return false
+ if(!n.space){
+  const a=facing(p,n)
+  for(const turn of [1.34,-1.34,2.05,-2.05,Math.PI]){
+   const q=toward(p,a+turn,.75)
+   if(!clear(q,p,scene)||!clear(toward(p,a+turn,.36),p,scene))continue
+   n.space=q;break
+  }
+ }
+ face(p,facing(p,n),dt)
+ if(!n.space||distance(p,n.space)<.06){idle(p,'watch');return true}
+ const next=toward(p,facing(p,n.space),Math.min(1.6*dt,distance(p,n.space)))
+ if(!clear(next,p,scene)){idle(p,'watch');return true}
+ Object.assign(p,next,{action:'yield',moving:true,speed:distance(next,p)/dt})
+ return true
+}
 function walker(p,r,scene,dt){
+ const n=notice(p,r,scene)
  const t=r.t,[side,,low,high]=paths[p.id]
  for(const e of r.bursts||[]){
   if(t-e.t<0||t-e.t>dt+.001||e.kind==='clear'||e.kind==='launch')continue
@@ -133,13 +219,18 @@ function walker(p,r,scene,dt){
   }
   p.reaction=null
  }
- if(p.pause>t){idle(p);return}
+ if(yieldPath(p,n,scene,dt,t))return
+ if(p.pause>t){idle(p);face(p,n?facing(p,n):p.dir>0?0:Math.PI,dt);return}
  if(p.s>=high&&p.dir>0||p.s<=low&&p.dir<0){
   p.dir*=-1;p.pause=t+.8+.15*p.id;idle(p);return
  }
  const s=p.s+2*p.dir
  const old=p.s
- walk(p,{x:lane(s)+side*11.53,s},1.15+(p.id%4)*.15,'walk',dt,scene)
+ const look=n&&t-n.t<.92&&n.kind!=='pass'
+ if(look&&n.kind!=='approach'&&t-n.t<.49){
+  idle(p,'watch');face(p,facing(p,n),dt);return
+ }
+ walk(p,{x:lane(s)+side*11.53,s},(1.15+(p.id%4)*.15)*(look?.75:1),'walk',dt,scene)
  if(!p.sample||t>=p.sample){
   if(Math.abs(old-(p.lastS??old+1))<.35)p.dir*=-1
   p.sample=t+2;p.lastS=old
@@ -272,9 +363,38 @@ function processStop(r,dt,officer,scene){
  }
  return false
 }
+// The officer observes from the pavement side of the stationary cruiser.
+// Keep this duty local to the bay. Driver incidents still use deploy().
+function watchBay(r,p,scene,dt){
+ const u=r.patrol
+ const active=u?.mode==='park'&&!u.detached&&!u.merge&&!r.response&&
+  r.job?.status!=='rolling'&&r.players.some(q=>q&&!q.ai&&!q.seat&&!q.board&&distance(q,u)<24)
+ if(!active){
+  if(p.onDuty){
+   p.onDuty=false;p.hidden=true;p.notice=null;p.reaction=null;idle(p)
+  }
+  return
+ }
+ if(!p.onDuty){
+  for(const along of [-.28,.56,-1.16,1.37]){
+   const q=door(u,1,along)
+   if(!clear(q,p,scene))continue
+   Object.assign(p,q,{hidden:false,onDuty:true,a:u.a+Math.PI*.72})
+   break
+  }
+ }
+ if(!p.onDuty)return
+ const n=notice(p,r,scene)
+ if(n&&n.kind==='impact'&&n.d<7&&n.t===r.t)react(p,n,r.t,'brace',.64)
+ if(p.reaction&&r.t-p.reaction.t>1.23)p.reaction=null
+ const heading=n?facing(p,n):u.a+Math.PI*.72+.38*Math.sin(r.t*.8)
+ face(p,heading,dt)
+ idle(p,n?'watch':'patrol')
+}
 export function stepCitizens(r,dt){
  if(!r.roam)return false
  const cast=ensureCitizens(r),scene=obstacles(r)
+ watchBay(r,cast[8],scene,dt)
  for(const p of cast)if(p.role==='walker')walker(p,r,scene,dt)
  return processStop(r,dt,cast[8],scene)
 }

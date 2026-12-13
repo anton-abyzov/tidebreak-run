@@ -18,6 +18,7 @@ const distance=s=>{
 export const drivewayOpen=s=>distance(s)<=4
 export const curbHeight=s=>walkHeight*Math.min(1,Math.max(0,(distance(s)-4)/1.5))
 export function surfaceHeight(x,s){
+ if(s>=15.72&&s<24&&Math.abs(Math.abs(x)-10.65)<=2.41)return walkHeight
  if(x>lane(s)+13.5)return parkHeight(x,Math.min(226,Math.max(24,s)))
  if(s>=226&&s<=235.5&&Math.abs(Math.abs(x)-10.5)<=1.800001)return walkHeight
  const d=Math.abs(x-lane(s))

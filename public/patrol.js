@@ -105,6 +105,11 @@ export function advancePatrol(r,dt){
  }
  u.lastImpact=c.impact||0
  if(rolling)u.until=0
+ // Allow a pedestrian already at the bay to pass the open door before
+ // pulling out. Normal patrol timing elsewhere and call-outs are unchanged.
+ if(!rolling&&u.mode==='park'&&u.d===0&&!r.response&&
+    r.players.some(p=>p&&!p.ai&&!p.seat&&!p.board&&Math.hypot(p.x-u.x,p.s-u.s)<14))
+  u.pullOut=Math.max(u.pullOut,t+1.8)
  const mode=escort?'escort':u.until>t?'respond':
   u.d===0&&(t<u.pullOut||rolling)?'park':
   u.lights||u.mode==='return'?'return':'cruise'

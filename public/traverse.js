@@ -1,6 +1,7 @@
 // World-space footprints for Free Roam. s is forward, x is right, in metres.
 // The player is a disc. Door leaves, furniture, fence chords and car bodies
 // use the exact local axes of their meshes. Keep the sampling grid immutable.
+import {courtPoint} from './bank-link.js'
 import {lane} from './course.js'
 import {outerRail,fixtures,dockWalk,dockMouth,dockEnd} from './curbs.js'
 import {pavements,props,filmProps} from './traffic.js'
@@ -33,9 +34,8 @@ for(const {side,parking,beds,benches} of pavements){
  for(const s of parking)box('plate',edge(s),s,0,.48,.065,2.216)
  for(const s of beds)box('bed',lane(s)+side*10.22,s,angle(s),1.16,3.76,1.30)
  for(const s of benches)box('bench',lane(s)+side*12.14,s,angle(s),.75,2.2,1.443)
- // Include the caps and end posts in the span. The other side of this
- // return is bank property, not a second walkable surface.
- box('return',side*10.68,25,0,4.84,.18)
+ // The short local axis points through the low bank fence.
+ box('bank',side*10.68,25,Math.PI/2,.18,4.84,1.435)
  box('return',side*8.545,225,0,.60,.17)
  box('return',side*12.625,225,0,.99,.17)
  box('wing',side*6.35,225.74,0,3.79,.75)
@@ -55,7 +55,7 @@ function gap(q,f){return f.w?rect(q,f):distance(q,f)-f.radius}
 const nearby=q=>boxes[Math.floor(q.s)]||empty
 export function hardClear(r,q,skip=null,margin=radius){
  const {x,s}=q
- if(s<25.59||s>dockEnd||x<lane(s)-rail||x>parkLimit(s))return false
+ if(s<25.59&&(!courtPoint(x,s)||s>24.41&&skip?.kind!=='bank')||s>dockEnd||x<lane(s)-rail||x>parkLimit(s))return false
  if(s>=dockMouth&&!dockWalk(x,s)&&!(s<=225&&Math.abs(x)<=7.87))return false
  for(const o of nearby(q)){
   if(Math.abs(o.x-x)>3.6||Math.abs(o.s-s)>3.6)continue
@@ -97,7 +97,7 @@ export function clearPoint(r,q,p,traffic,skip=null,landing=false){
 // saves that predate the collider or a vehicle which rolled over a player.
 export function separate(r,p,traffic,exit=false){
  if(clearPoint(r,p,p,traffic))return true
- const bank=p.x>lane(p.s)+rail
+ const bank=p.x>lane(p.s)+rail,court=courtPoint(p.x,p.s)
  // Move out of the path of a rolling bumper, rather than nudging a
  // stranded walker ahead every tick and blocking the cruiser's return.
  for(const c of traffic){
@@ -107,7 +107,7 @@ export function separate(r,p,traffic,exit=false){
   const dir=shift<0?-1:1
   for(const offset of [dir*1.53,-dir*1.53]){
    const q={x:p.x+(offset-shift)*cs,s:p.s-(offset-shift)*sn}
-   if((q.x>lane(q.s)+rail)!==bank||!clearPoint(r,q,p,traffic,null,true))continue
+   if((q.x>lane(q.s)+rail)!==bank||courtPoint(q.x,q.s)!==court||!clearPoint(r,q,p,traffic,null,true))continue
    p.reaction={kind:'stagger',t:r.t,x:c.x,s:c.s,strength:.86}
    Object.assign(p,q,{moving:false})
    return true
@@ -117,7 +117,7 @@ export function separate(r,p,traffic,exit=false){
  for(let reach=.064;reach<7;reach+=.12){
   for(let n=0;n<32;n++){
    const a=n*Math.PI/16,q={x:p.x+reach*Math.sin(a),s:p.s+reach*Math.cos(a)}
-   if((q.x>lane(q.s)+rail)!==bank||!clearPoint(r,q,p,traffic,null,true))continue
+   if((q.x>lane(q.s)+rail)!==bank||courtPoint(q.x,q.s)!==court||!clearPoint(r,q,p,traffic,null,true))continue
    const cost=distance(q,p)+Math.abs(q.s-p.s)*.01
    if(cost<best){target=q;best=cost}
   }
@@ -137,7 +137,7 @@ export function sweep(r,p,dx,ds,traffic){
  dx/=n;ds/=n
  const q={x,s}
  function tryMove(mx,ms){
-  q.x=p.x+mx;q.s=clamp(p.s+ms,25.59,Math.abs(q.x)<=7.87?225:dockEnd)
+  q.x=p.x+mx;q.s=clamp(p.s+ms,p.s<25?16.89:25.59,Math.abs(q.x)<=7.87?225:dockEnd)
   if(!clearPoint(r,q,p,traffic))return false
   p.x=q.x;p.s=q.s;return true
  }
@@ -179,7 +179,7 @@ function proposal(r,p,f,dx,ds,traffic){
  if(d>1.31||d<.48||nx*dx+ns*ds<.52)return
  const cx=p.x+nx*d,cs=p.s+ns*d
  if(!prop&&Math.abs((cx-f.x)*f.sn+(cs-f.s)*f.cs)>f.l+.001)return
- const jump=f.kind==='rail'?'rail':prop?'prop':f.kind
+ const jump=f.kind==='rail'||f.kind==='bank'?'rail':prop?'prop':f.kind
  const travel=jump==='bed'?1.27:1.10
  const end={x:cx+nx*travel,s:cs+ns*travel}
  // Reject the entire move, not just the end, if the landing is occupied.
@@ -190,7 +190,7 @@ function proposal(r,p,f,dx,ds,traffic){
   if(!clearPoint(r,q,p,traffic,f,true))return
  }
  if(!clearPoint(r,end,p,traffic,null,true))return
- const hand=cs<25.91?-1*Math.sign(nx):cs>223.9?Math.sign(nx):1
+ const hand=f.kind==='bank'?1:cs<25.91?-1*Math.sign(nx):cs>223.9?Math.sign(nx):1
  return {x:p.x,s:p.s,ex:end.x,es:end.s,a:Math.atan2(nx,ns),kind:jump,hand,
   hx:cx+.28*ns*hand,hs:cs-.28*nx*hand,top:f.top,t:r.t,duration:1}
 }
@@ -199,8 +199,9 @@ export function vaultPlan(r,p,dx,ds,traffic){
  if(n<.12||p.down||p.seat||p.board||p.touch||p.slide)return
  dx/=n;ds/=n
  for(const f of nearby(p)){
-  if(!['rail','bed','bench'].includes(f.kind)||Math.abs(f.s-p.s)>3.4||Math.abs(f.x-p.x)>3.2)continue
+  if(!['rail','bank','bed','bench'].includes(f.kind)||Math.abs(f.s-p.s)>3.4||Math.abs(f.x-p.x)>3.2)continue
   const v=proposal(r,p,f,dx,ds,traffic)
+  if(v&&f.kind==='bank')v.court=true
   if(v)return v
  }
  for(const f of street(r))if(f.kind!=='sign'&&visible(r,f)&&distance(p,f)<=1.31){

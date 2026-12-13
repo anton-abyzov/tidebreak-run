@@ -234,7 +234,8 @@ export function setupBoarding({scene,people,car,low,npcModel}){
   const pelvis=lerp(lerp(crouch,.902,release)-.045*load-.084*duck,.485,seat)-.024*settle
   origin.copy(car.position)
   rotation.copy(car.quaternion)
-  point.set(side*x,.014,z).applyQuaternion(rotation).add(origin)
+  const across=kind==='exit'&&b.wait!=null?1-ease(clock,0,.26):0
+  point.set(side*(x-2*seatX*across),.014,z).applyQuaternion(rotation).add(origin)
   if(r.roam&&b){
    body.position.y=.014+stepHeight(body.position.x,-body.position.z)
    const pavement=.014+stepHeight(point.x,-point.z)

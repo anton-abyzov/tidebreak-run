@@ -22,12 +22,24 @@ Open [the street](http://127.0.0.1:4387/) in a WebGL 2 browser. Click or press a
 
 The Node server reads `public/` and the installed Three.js modules directly. The build assembles `dist/` for the optional Worker host. Serving that folder alone will leave the game without its WebSocket simulation. The package is marked private to prevent accidental npm publishing. No cloud account or paid tool is required for local play.
 
+## Walk to Tide Bank
+
+Start in Free Roam or invite someone to Co-op Roam. Open the map with M or D-pad down. Run south along either sidewalk to the low fence at the bank. Face the fence and tap J or Cross. The central vehicle gate stays closed.
+
+- **West Gallery**  Hold E or Triangle on the lit ring.
+- **East Atrium**  Hold the same control, release it, then hold again.
+
+In co-op, meet on the same ring. One player operates the door. In solo, Rio meets you inside and takes the second pad. Use the wristband to clear the drones, sync the two pads, then take the coupe to the dock and pass all four sea gates. Each person earns 16,000 CR. Replay returns the crew to Ocean Drive. The menu still offers a plaza start.
+
+People turn, sidestep or make room when you approach. A parked officer can notice nearby activity without starting a chase. The source edition plays three original synthesized themes. Press a key or tap the game to activate audio.
+
 ## First drive
 
 | Action | Keyboard or mouse | Standard gamepad |
 | --- | --- | --- |
 | Move or steer | W A S D | Left stick |
 | Orbit | Drag or arrow keys | Right stick |
+| Unlock a bank door | Hold E | Hold Triangle |
 | Jump or vault | J | Cross |
 | Reach, spar with the coach, open a kiosk door or push a prop | X | Circle |
 | Start or stop Neon Circuit on foot | N | L2 + D-pad Up |
@@ -107,3 +119,15 @@ node churn-check.mjs
 ```
 
 The socket tests create local test rooms and exercise real-time simulation. The other checks use deterministic simulation steps. [MIT](LICENSE) covers original code. [Separate permissions](ASSETS.md) apply to art and fonts.
+
+
+## Check the street route
+
+With the local server running, use a second terminal. These commands use the same controls and room protocol as a player. The paired route interrupts a connection while the door opens.
+
+```sh
+node bank-check.mjs
+node awareness-check.mjs
+node bank-play.mjs http://127.0.0.1:4387 "" solo gallery
+node bank-play.mjs http://127.0.0.1:4387 "" pair atrium
+```

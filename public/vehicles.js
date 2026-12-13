@@ -493,7 +493,7 @@ export function setupVehicles({scene,car,low=false,props=[]}){
   updateObjects(r,active)
   let open=false
   for(const {pivot,sign,panel} of doors){
-   const b=active&&r.players?.find(p=>p?.board?.side===-sign)?.board
+   const b=active&&r.players?.find(p=>p?.board?.side===-sign&&!p.board.wait)?.board
    pivot.rotation.y=b?doorAngle(b.kind,b.t,sign):0
    panel.visible=Math.abs(pivot.rotation.y)>.001
    open||=panel.visible

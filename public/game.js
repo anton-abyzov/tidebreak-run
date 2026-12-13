@@ -1,3 +1,5 @@
+import {lane} from './course.js'
+import {atReader,routeFor,together,courtX,readerS} from './bank-link.js'
 import {encounterUI} from './encounter-ui.js'
 import {towSeconds} from './immersion.js'
 import {garagePanel,breakdown} from './pit.js'
@@ -103,19 +105,25 @@ const send=m=>{if(ws?.readyState===1)ws.send(JSON.stringify(m))}
 const keys=new Set(),fingers=new Map()
 const stick=$('stick'),thumb=stick.firstElementChild
 let stickId=null,stickKeys=''
-let padVector=null,lastPacket=0,lastHeading=0
+let padVector=null,lastPacket=0,lastHeading=0,walkBasis=null,priorCourt=false
 function control(){
  const held=new Set([...keys,...fingers.values(),...stickKeys,...padKeys])
  let vector
  const seated=state?.roam?state.players[me]?.seat:['drive','sail'].includes(state?.stage)
  const dx=+held.has('d')-held.has('a'),ds=+held.has('w')-held.has('s')
  if(dx||ds||padVector){
-  const [x,s]=padVector||[dx,ds],a=seated?0:world?.heading||0
+  const [x,s]=padVector||[dx,ds],court=world?.courtFacing||false
+  // Preserve the direction held through a vault. After neutral, pushing
+  // forward walks toward the door as shown by the new camera angle.
+  if(walkBasis===null||seated||!court&&!priorCourt)walkBasis=seated?0:world?.heading||0
+  priorCourt=court
+  const a=walkBasis
   const length=seated?1:Math.max(1,Math.hypot(x,s))
   lastHeading=a
   vector=[x*Math.cos(a)+s*Math.sin(a),s*Math.cos(a)-x*Math.sin(a)].map(v=>Math.round(v*1000/length)/1000)
  }
  const look=world?.heading||0
+ if(!vector){walkBasis=null;priorCourt=false}
  send({k:[...held].join(''),vector,run:state?.run,look:Math.atan2(Math.sin(look),Math.cos(look))})
  lastPacket=performance.now()
 }
@@ -365,14 +373,15 @@ function render(){
   if(wasRiding!==ride)resetControls(false)
   wasRiding=ride
  }else if(prev!==s){
-  if(prev==='drive'||s==='drive')resetControls(false)
+  if(prev==='roam'&&s==='vault')resetControls()
+  else if(prev==='drive'||s==='drive')resetControls(false)
   tone(760,.35);flashUntil=performance.now()+2100
  }
  prev=s
  if(s==='won'||s==='lost'){
   overlay(s==='won'?'Clean getaway':'Time ran out',ps.map(x=>x.name).join(' + ')+'   •   '+r.t.toFixed(2)+' s   •   '+Math.max(0,150-r.t).toFixed(2)+' s left'+(s==='won'?'\n+'+money(r.pot/2)+' each   /   Balance '+money(p.bank)+'\n'+p.badges.join('  ✦  '):''),true)
   if(p.result)set('details',$('details').textContent+'\n'+breakdown(p))
-  set('again',p.ready?'Waiting for partner…':'Run it back');$('again').disabled=p.ready;return
+  set('again',p.ready?'Waiting for partner…':r.fromStreet?'Back to Ocean Drive':'Run it back');$('again').disabled=p.ready;return
  }
  if(r.paused){overlay('Run paused','Waiting for your partner to reconnect.');return}
  $('veil').hidden=true
@@ -442,8 +451,29 @@ function render(){
    }
   }
   encounterUI(r,p,pad)
+  if(!ride&&!board&&!p.down&&!w&&!r.response&&r.challenge?.phase!=='active'&&r.job?.status!=='rolling'&&p.x<=lane(p.s)+13.025){
+   const jump=pad?'Cross':matchMedia('(pointer:coarse)').matches?'Jump':'J'
+   const key=pad?'Triangle':matchMedia('(pointer:coarse)').matches?'Unlock':'E'
+   const e=r.entry||{},route=routeFor(p),name=route==='gallery'?'Gallery':'Atrium'
+   if(p.s<25.59||p.vault?.court){
+    const inRing=atReader(p),ready=inRing&&together(r,route)
+    const dist=Math.ceil(Math.hypot(Math.abs(p.x)-courtX,p.s-readerS))
+    set('phase','TIDE BANK   /   '+name.toUpperCase())
+    set('task',e.open?'Entering '+name:!inRing?'Reach the ring · '+dist+' m':!ready?'Meet on the same ring':e.release?'Release '+key:e.progress?'Unlocking · '+Math.round(e.progress*100)+'%':'Hold '+key+' to enter')
+    set('hint',e.open?'Get ready to sync the vault':!inRing?'Move toward the lit door · '+jump+' to vault back':!ready?'Both players must be at this entrance':route==='gallery'?'One seal · Keep holding to unlock':e.release?'Then hold again for the second seal':'Relay '+(e.step+1)+' / 2 · Hold, release, hold again')
+    set('gear','Heist · 16,000 CR each')
+    $('hands').hidden=true;$('action').hidden=!ready||!!e.open
+    set('action',e.release?'Release':'Unlock')
+    if(e.open){stick.hidden=true;$('jump').hidden=true}
+   }else if(p.s<34&&!p.near&&!p.touch&&!p.aim&&!p.vault){
+    set('task','Tide Bank · '+name)
+    set('hint',Math.abs(p.x)<8.8?'Take either sidewalk south · '+(pad?'↓':'M')+' for map':'Face the low bank fence · '+jump+' to vault')
+    set('gear','Heist · 16,000 CR each')
+   }else if(!p.near&&!p.aim&&!p.vaultHint&&!p.jump&&p.s<63&&!canEnter)set('gear','Tide Bank · South '+Math.ceil(p.s-25)+' m')
+  }
   return
  }
+ for(const id of ['circuit','hands','cycle','orb','project','job'])$(id).hidden=true
  $('action').dataset.k='f'
  const left=Math.ceil(150-r.t),bots=r.bots.filter(b=>b.hp).length
  set('time',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));$('time').classList.toggle('urgent',left<=10);set('pot',money(r.pot))

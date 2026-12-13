@@ -180,8 +180,19 @@ export function stepCoach(r,cars,dt){
   }
  }
  if(c.touch)moveHand(r,c,r.players[c.opponent],cars)
- if(!c.touch&&!c.slide&&c.counter==null&&dist(c,coachSpot)>.015){
-  const q=toward(c,direction(c,coachSpot),Math.min(dt*.85,dist(c,coachSpot)))
-  if(!blocked(r,q,.31,cars)&&r.players.every(p=>p.ai||p.seat||dist(p,q)>.72))Object.assign(c,q)
- }
+ const speed=c.speed||0
+ c.moving=false;c.speed=0
+ if(c.touch||c.slide||c.counter!=null){c.action='training';return}
+ const gap=dist(c,coachSpot)
+ const target=gap>.015?direction(c,coachSpot):Math.PI/2
+ const turn=Math.atan2(Math.sin(target-c.a),Math.cos(target-c.a))
+ c.a+=clamp(turn,-4.8*dt,4.8*dt)
+ c.action='idle'
+ if(gap<=.015||Math.abs(turn)>1.06)return
+ // Short recovery steps, easing into the stance at the training mark.
+ const pace=Math.min(.98,speed+4.8*dt,Math.sqrt(7*gap),gap/dt)
+ const q=toward(c,target,dt*pace)
+ if(blocked(r,q,.31,cars)||r.players.some(p=>p&&!p.ai&&!p.seat&&(p.vault?reserved(p.vault,q):dist(p,q)<.72)))return
+ if(r.citizens.some(o=>o!==c&&!o.hidden&&dist(o,q)<.72))return
+ Object.assign(c,q,{action:'return',moving:true,speed:pace})
 }

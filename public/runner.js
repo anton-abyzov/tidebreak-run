@@ -248,7 +248,7 @@ export function createRunner(model,index,crowd){
    const {x,z}=body.position
    const mx=x-(lastX??x),mz=z-(lastZ??z)
    const travel=Math.hypot(mx,mz)
-   if(p.aim&&travel>.0001){
+   if((p.aim||crowd)&&travel>.0001){
     const cs=Math.cos(body.rotation.y),sn=Math.sin(body.rotation.y)
     gait.side=T.MathUtils.damp(gait.side||0,(mx*cs-mz*sn)/travel,19,dt)
     gait.forward=T.MathUtils.damp(gait.forward??1,(mx*sn+mz*cs)/travel,19,dt)
@@ -258,7 +258,10 @@ export function createRunner(model,index,crowd){
    const speed=foot&&travel<1.6&&dt>0?Math.min(7,travel/dt):0
    gait.speed=T.MathUtils.damp(gait.speed,speed,speed>gait.speed?18:13,dt)
    if(!foot||travel>1.6)gait.speed=0
-   const rate=.52+.58*Math.min(1,gait.speed/6)
+   // For pedestrians use a measured walking cadence. A sidestep has a
+   // shorter reach, so transfer weight to the opposite leg a little sooner.
+   const rate=crowd?run.getClip().duration*(.71+Math.min(1.12,gait.speed*.19)+.14*Math.abs(gait.side))
+    :.52+.58*Math.min(1,gait.speed/6)
    run.timeScale=rate
    gait.phase=run.time/run.getClip().duration
    gait.stride=Math.min(2.84,gait.speed*run.getClip().duration/rate)

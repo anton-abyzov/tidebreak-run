@@ -1,3 +1,4 @@
+import {newEntry,stepCourt,stepDoor} from './public/bank-link.js'
 import {clearPoint,separate,sweep,vaultPlan,advanceVault} from './public/traverse.js'
 import {stepCitizens,guideResponse,ensureCitizens} from './public/citizens.js'
 import {setupObjects,handleHands,stepCoach,stepProps} from './public/hands.js'
@@ -272,7 +273,12 @@ function walkRoad(r,p,k,traffic,tap){
 function doorway(c,side){
  return {x:c.x+side*1.62*Math.cos(c.a),s:c.s-side*1.62*Math.sin(c.a)}
 }
+function exitOnStreet(q){
+ return q.s>=25.59&&q.x<lane(q.s)+outerRail-.45
+}
 function board(p,c,kind,side){
+ // Use the opposite door if the usual one would swing across the seafront.
+ if(kind==='exit'&&!exitOnStreet(doorway(c,side))&&exitOnStreet(doorway(c,-side)))side=-side
  p.board={kind,t:0,side}
  p.moving=false;p.jump=0
  if(kind==='exit')Object.assign(p,doorway(c,side))
@@ -310,13 +316,14 @@ function advanceBoard(p,c){
 function clearExit(r,p,side){
  const c=r.ride,traffic=[c,r.patrol,...parkedBodies(r)]
  const dest=doorway(c,side)
- if(clearPoint(r,dest,p,traffic,null,true)){Object.assign(p,dest);return}
+ if(exitOnStreet(dest)&&clearPoint(r,dest,p,traffic,null,true)){Object.assign(p,dest);return}
  for(const offset of [side,side*2,0,Math.PI,-side,-side*2,-side*Math.PI/2]){
   const distance=Math.cos(offset)**2>.7?3:2.2
   const q={x:c.x+distance*Math.sin(c.a+offset),s:c.s+distance*Math.cos(c.a+offset)}
-  if(!clearPoint(r,q,p,traffic,null,true))continue
+  if(!exitOnStreet(q)||!clearPoint(r,q,p,traffic,null,true))continue
   Object.assign(p,q);return
  }
+ Object.assign(p,{x:c.x,s:c.s})
  separate(r,p,traffic,true)
 }
 function roamHints(r){
@@ -324,7 +331,7 @@ function roamHints(r){
  const releasing=r.players.some(p=>p?.board?.kind==='exit')
  const busy=r.players.some(p=>p?.board)||['arrest','release'].includes(r.response?.phase)
  for(const p of r.players)if(p){
-  p.canEnter=p.x<lane(p.s)+13&&!p.ai&&!p.seat&&!p.board&&!p.jump&&stopped&&!releasing&&!dockWalk(p.x,p.s)&&Math.hypot(p.x-c.x,p.s-c.s)<=3.5
+  p.canEnter=p.s>=25.59&&p.x<lane(p.s)+13&&!p.ai&&!p.seat&&!p.board&&!p.jump&&stopped&&!releasing&&!dockWalk(p.x,p.s)&&Math.hypot(p.x-c.x,p.s-c.s)<=3.5
   p.canExit=!p.ai&&p.seat&&stopped&&!busy
  }
  r.canEnter=r.players[0]?.canEnter??false;r.canExit=r.players[0]?.canExit??false
@@ -371,6 +378,13 @@ function stepRoam(r,inputs,actions,save){
  // Resolve exits first. A departing driver also lets the passenger out.
  if(!held&&driving&&ps[r.driver].canExit&&pressed(r.driver)?.has('e')){
   for(const [i,p] of ps.entries())if(p.seat&&!p.ai)board(p,c,'exit',i===r.driver?-1:1)
+  if(ps[0].board?.side===ps[1].board?.side){
+   // If the parked car has just one clear door, let its nearest occupant
+   // step out first. The other slides across the seat once it is free.
+   const side=ps[0].board.side,waiting=ps[side===-1?1-r.driver:r.driver]
+   waiting.board.wait=duration('exit')+.1
+   Object.assign(waiting,{x:c.x,s:c.s})
+  }
  }else for(const [i,p] of ps.entries()){
   if(held||p.down||p.touch||!pressed(i)?.has('e'))continue
   if(p.canExit)board(p,c,'exit',1)
@@ -415,6 +429,11 @@ function stepRoam(r,inputs,actions,save){
   if(p.ai)continue
   if(p.board){
    const {kind,side}=p.board
+   if(p.board.wait>0){
+    p.board.wait=Math.max(0,p.board.wait-dt)
+    if(!p.board.wait)Object.assign(p,doorway(c,side))
+    continue
+   }
    advanceBoard(p,c)
    if(kind==='take'&&p.board?.t>0&&occupant?.state==='seated')
     Object.assign(occupant,{state:'leaving',t:dt/NPC_SECONDS})
@@ -427,10 +446,11 @@ function stepRoam(r,inputs,actions,save){
    if(!p.vault)separate(r,p,traffic)
    if(p.vault||!p.down&&!p.touch&&!p.slide)walkRoad(r,p,keys(i),traffic,pressed(i)?.has('j'))
    else {p.moving=false;p.vaultHint=null}
-   if(!p.vault)handleHands(r,p,pressed(i)||new Set(),traffic,dt)
+   if(!p.vault&&p.s>=25.59)handleHands(r,p,pressed(i)||new Set(),traffic,dt)
   }
  }
  const earned=updateCircuit(r,keys,pressed,traffic,dt)
+ const entered=stepCourt(r,keys,dt)
  for(const [i] of ps.entries())pressed(i)?.clear()
  r.stage=r.driver!==null&&ps[r.driver].seat?'drive':'roam'
  const released=stepCitizens(r,dt)
@@ -441,7 +461,7 @@ function stepRoam(r,inputs,actions,save){
   for(const p of ps)if(p.seat)Object.assign(p,{x:c.x,s:c.s,a:c.a})
  }
  const finished=advanceTake(r,dt)
- if(earned||released||finished||tow||r.breach?.t===r.t||c.water?.t===r.t||c.hit?.time===r.t&&c.hit.speed>2)save()
+ if(entered||earned||released||finished||tow||r.breach?.t===r.t||c.water?.t===r.t||c.hit?.time===r.t&&c.hit.speed>2)save()
  roamHints(r)
 }
 
@@ -595,10 +615,28 @@ function purchase(r,i,id){
  syncWallet(r,i);save()
  return {ok:true,message:catalog.find(item=>item.id===id).name+(cost?' · −'+cost+' CR':' · equipped')}
 }
-function start(r){
+function enterVault(r){
+ const entry=r.entry
+ // Keep the WebSocket, run, room, players and their earned wallet data.
  for(const key of r.keys){inputs.delete(key);actions.delete(key)}
- Object.assign(r,{run:hex(5),breach:null,towed:null,parked:{},job:null,stage:'entry',entry:{route:null,progress:0,step:0,open:0,release:false},t:0,sync:0,gate:0,ride:initialRide(),driver:null,bots:[-1,1].map(k=>({x:k*3,s:9,hp:100})),pot:0})
- for(const [i,p] of r.players.entries())if(p)Object.assign(p,{result:null,x:i?2:-2,s:r.roam?0:-14,a:0,hp:100,energy:100,mode:1,cd:0,charge:0,down:0,hits:0,fire:0,target:0,ready:false,seat:false,moving:false,pad:false,boost:0,nextHit:2.5,jump:0,vault:null,vaultHint:null,board:null,canEnter:false,canExit:false})
+ Object.assign(r,{roam:false,fromStreet:true,stage:'vault',t:0,sync:0,gate:0,pot:0,
+  patrol:null,occupant:null,job:null,parked:{},breach:null,towed:null,driver:null,ride:initialRide(),
+  challenge:null,objects:null,bursts:[],response:null,citizens:null,handCue:null,canEnter:false,canExit:false,
+  bots:[-1,1].map(k=>({x:k*3,s:9,hp:100})),entry})
+ r.players.forEach((p,i)=>Object.assign(p,{...playerStart(i),s:0,ingress:null,touch:null,near:null,
+  slide:null,aim:false,shot:null,reaction:null,guard:100,throwing:null,throwAt:null,
+  selection:null,aimHeading:null,aimY:null,lock:null,circuitHits:0,safeUntil:0,sparred:0}))
+}
+function playerStart(i){
+ return {result:null,x:i?2:-2,s:-14,a:0,hp:100,energy:100,mode:1,cd:0,charge:0,down:0,hits:0,fire:0,target:0,ready:false,seat:false,moving:false,pad:false,boost:0,nextHit:2.5,jump:0,vault:null,vaultHint:null,board:null,canEnter:false,canExit:false}
+}
+function start(r){
+ if(r.fromStreet)r.roam=true
+ r.fromStreet=false
+ r.streetVersion=1843
+ for(const key of r.keys){inputs.delete(key);actions.delete(key)}
+ Object.assign(r,{run:hex(5),breach:null,towed:null,parked:{},job:null,stage:'entry',entry:newEntry(),t:0,sync:0,gate:0,ride:initialRide(),driver:null,bots:[-1,1].map(k=>({x:k*3,s:9,hp:100})),pot:0})
+ for(const [i,p] of r.players.entries())if(p)Object.assign(p,playerStart(i))
  if(r.roam){
   park(r.ride,52,1)
   r.patrol=parkedUnit(0)
@@ -634,6 +672,10 @@ function step(r){
   if(p.seat||p.board||p.down>0||p.ai||p.touch||p.slide)p.jump=0
   else if(p.jump)p.jump=p.jump+dt/.8>=1-1e-8?0:p.jump+dt/.8
   else p.jump=tap?dt/.8:0
+ }
+ if(r.roam&&r.entry?.progress===1){
+  if(stepDoor(r,dt)){enterVault(r);save()}
+  return
  }
  if(r.roam)return stepRoam(r,inputs,actions,()=>settle(r))
  if(r.stage==='entry')return stepEntry(r,inputs)
@@ -806,6 +848,7 @@ function connect(ws){
 }
 // Persisted runs may be older than the jump, car occupancy and damage fields.
 for(const r of rooms.values()){
+ r.streetVersion=1843;r.entry??=newEntry()
  r.ride.damage??=freshDamage();r.ride.broken??={}
  r.parked??={};r.ride.dents??={};r.ride.stun??=0
  for(const p of r.players)if(p){

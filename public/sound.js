@@ -1,11 +1,13 @@
 import {burstSound} from './bursts.js'
-// Two original 8-bar loops, synthesized from scratch. Schedule sample-accurate
+// Three original 8-bar loops, synthesized from scratch. Schedule sample-accurate
 // repeats on the audio clock, with a short fade between room changes.
-export function renderLoop(ctx,roam){
- const bpm=roam?104:126,beat=60/bpm,sr=24000
+export function renderLoop(ctx,cue){
+ const roam=cue===true||cue==='cruise',tense=cue==='tension'
+ const bpm=roam?104:tense?112:126,beat=60/bpm,sr=24000
  const buffer=ctx.createBuffer(2,Math.round(32*sr*beat),sr)
  const l=buffer.getChannelData(0),r=buffer.getChannelData(1),tau=2*Math.PI
- const chords=roam?[[50,57,61,65],[47,54,57,62],[43,50,54,59],[45,52,55,61]]:
+ const chords=tense?[[47,54,60,62],[43,50,57,59],[40,47,54,55],[42,49,52,58]]:
+  roam?[[50,57,61,65],[47,54,57,62],[43,50,54,59],[45,52,55,61]]:
   [[45,52,55,60],[41,48,52,57],[48,55,59,62],[43,50,53,59]]
  let seed=43103
  function note(at,midi,len,gain,pan,mode){
@@ -27,6 +29,18 @@ export function renderLoop(ctx,roam){
  for(let bar=0;bar<8;bar++){
   const start=bar*4,c=chords[bar%4]
   c.forEach((key,i)=>note(start,key+12,4.4,.037,(i-1.5)*.28,'pad'))
+  if(tense){
+   // Half-time pulse, muted alternating bass and an offset high answer.
+   for(let i=0;i<8;i++){
+    const at=start+i*.5
+    if(i===0||i===5)note(at,0,.52,.21,0,'kick')
+    if(i===4)note(at,0,.41,.083,-.11,'clap')
+    note(at,c[0]-12+(i===7?7:0),.41,i%2?.061:.134,0,'bass')
+    note(at+.25,c[[1,2,1,3][i%4]]+12,.39,.043,i%2?.36:-.36,'pluck')
+    note(at+.25,0,.12,i%2?.036:.055,.21,'hat')
+   }
+   continue
+  }
   for(let b=0;b<4;b++){
    const at=start+b
    if(!roam||b%2===0)note(at,0,.62,.26,0,'kick')
@@ -38,38 +52,94 @@ export function renderLoop(ctx,roam){
  }
  return buffer
 }
+
+export function musicCue(r,seat=0){
+ if(r.paused||['won','lost','lobby'].includes(r.stage))return null
+ if(r.response?.phase==='pursuit'||r.job?.status==='rolling'||r.stage==='sail'||
+    r.stage==='exit'||(!r.roam&&r.stage==='drive'))return 'pursuit'
+ if(r.stage==='entry'||r.stage==='vault'||r.challenge?.phase==='active'||
+    (r.roam&&r.players?.[seat]?.s<25.59))return 'tension'
+ return 'cruise'
+}
+
 function soundtrack(ctx,master){
- const loops=new Map()
- let session=null,selected=true
+ const bus=ctx.createGain(),playing=new Set(),buffers=new Map()
+ bus.connect(master)
+ let selected=true,wanted=null,current=null,bookmark=null
+ function load(track){
+  if(!buffers.has(track))buffers.set(track,renderLoop(ctx,track))
+  return buffers.get(track)
+ }
  function preloadMusic(roam=false){
-  if(!selected)return
-  if(!loops.has(roam))loops.set(roam,renderLoop(ctx,roam))
-  return loops.get(roam)
+  if(selected)return load(roam?'cruise':'tension')
+ }
+ function fadeOut(node,now,duration){
+  const g=node.envelope.gain
+  // Hold the exact value on the attack or release ramp, even on browsers
+  // without cancelAndHoldAtTime. This also handles a scheduled future start.
+  const level=node.release
+   ?node.release.level*Math.max(0,(node.release.end-now)/node.release.duration)
+   :.31*Math.max(0,Math.min(1,(now-node.start)/node.attack))
+  g.cancelScheduledValues(now)
+  g.setValueAtTime(level,now)
+  g.linearRampToValueAtTime(0,now+duration)
+  node.release={level,end:now+duration,duration}
+  node.source.stop(now+duration)
  }
  function stop(){
-  if(!session)return
-  const {source,gain}=session,t=ctx.currentTime
-  gain.cancelScheduledValues(t);gain.setTargetAtTime(0,t,.027)
-  source.stop(t+.18);session=null
+  if(!wanted&&!current)return
+  const now=ctx.currentTime
+  if(current){
+   const {cue,run,start,offset,source}=current
+   const pos=offset+Math.max(0,now-start)
+   bookmark={cue,run,offset:pos%source.buffer.duration}
+  }
+  current=wanted=null
+  for(const node of playing)fadeOut(node,now,.09)
  }
- function setMusic(v){selected=v;if(!v)stop()}
- function duck(d){
-  if(!session)return
-  const {gain}=session,t=ctx.currentTime
-  gain.cancelScheduledValues(t);gain.setTargetAtTime(.1,t,.016);gain.setTargetAtTime(.31,t+d,.16)
+ function setMusic(on){selected=on;if(!on)stop()}
+ function duck(duration){
+  if(!current)return
+  const now=ctx.currentTime
+  bus.gain.cancelScheduledValues(now)
+  bus.gain.setTargetAtTime(.46,now,.012)
+  bus.gain.setTargetAtTime(1,now+duration,.12)
  }
- function update(r){
-  if(!selected||r.paused||['won','lost','lobby'].includes(r.stage))return stop()
-  if(session?.run===r.run)return
-  stop()
-  const source=ctx.createBufferSource(),bus=ctx.createGain()
-  source.buffer=preloadMusic(!!r.roam);source.loop=true
-  source.connect(bus);bus.connect(master)
-  source.onended=()=>{source.disconnect();bus.disconnect()}
-  bus.gain.value=0;bus.gain.setTargetAtTime(.31,ctx.currentTime,.2);source.start()
-  session={run:r.run,source,gain:bus.gain}
+ function start(buffer,offset,at,attack){
+  const source=ctx.createBufferSource(),envelope=ctx.createGain()
+  const node={...wanted,source,envelope,start:at,attack,offset}
+  source.buffer=buffer
+  source.connect(envelope);envelope.connect(bus)
+  const gain=envelope.gain
+  gain.setValueAtTime(0,at)
+  gain.linearRampToValueAtTime(.31,at+attack)
+  source.loop=true
+  source.onended=()=>{
+   playing.delete(node);source.disconnect();envelope.disconnect()
+   if(current===node)current=null
+   schedule()
+  }
+  playing.add(node)
+  source.start(at,offset)
+  current=node;bookmark=null
  }
- return {update,stop,duck,setMusic,preloadMusic}
+ function schedule(){
+  // Only the outgoing and incoming voices may coexist. If the user crosses
+  // back immediately, wait for the release and play only the latest request.
+  if(!wanted||playing.size>=2||(!current&&playing.size))return
+  if(current?.cue===wanted.cue&&current.run===wanted.run)return
+  const buffer=load(wanted.cue),now=ctx.currentTime
+  const offset=bookmark?.cue===wanted.cue&&bookmark.run===wanted.run?bookmark.offset:0
+  if(current)fadeOut(current,now,1.5)
+  start(buffer,offset,now,current?1.5:.12)
+ }
+ function update(r,seat){
+  const cue=selected&&musicCue(r,seat)
+  if(!cue)return stop()
+  if(wanted?.cue!==cue||wanted.run!==r.run)wanted={cue,run:r.run}
+  schedule()
+ }
+ return {update,stop,duck,setMusic,preloadMusic,get cue(){return current?.cue??null}}
 }
 
 export function createSound(ctx){
@@ -137,7 +207,7 @@ export function createSound(ctx){
   source.start(at);source.stop(at+duration+.02)
  }
  function update(r,seat=0){
-  if(enabled)music.update(r)
+  if(enabled)music.update(r,seat)
   const boat=r.stage==='sail',c=r.ride,active=boat||r.stage==='drive'
   if(r.run!==run){run=r.run;gate=r.gate;lastImpact=0;lastContact=-1;eventTime=-1;lastBurst=0;handTime=-1}
   if(r.gate>gate&&enabled&&!r.paused){
@@ -194,5 +264,5 @@ export function createSound(ctx){
   }
   lastImpact=c.impact||0
  }
- return {tone,update,enable,stop,setMusic:music.setMusic,preloadMusic:music.preloadMusic}
+ return {tone,update,enable,stop,get cue(){return music.cue},setMusic:music.setMusic,preloadMusic:music.preloadMusic}
 }

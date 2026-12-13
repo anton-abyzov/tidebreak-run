@@ -25,6 +25,9 @@ const project=`
  vNormalMapUv=vMapUv;
  vRoughnessMapUv=vMapUv;
  vAoMapUv=vMapUv;
+ // Wet plinths and mineral streaks use physical metres, not a fraction of
+ // the building height. Suppress weathering on floors and undersides.
+ vMineral=vec3(facadeMeters.x,facadeP.y,1.-abs(facadeN.y));
  vec3 toEye=cameraPosition-facadeP;
  vMasonryEye=vec3(dot(toEye,facadeU),dot(toEye,facadeV),dot(toEye,facadeN));
 `
@@ -43,14 +46,20 @@ const surface=`
  #endif
  vec3 masonryAlbedo=texture2D(map,masonryUV).rgb;
  float joint=smoothstep(reliefProfile.y-.32,reliefProfile.y+.13,masonrySample.b);
- diffuseColor.rgb*=masonryAlbedo*mix(.69,1.055,joint);
+ float dust=masonrySample.r*.53+masonrySample.b*.47;
+ float stain=1.-smoothstep(.43,1.35,vMineral.y+.43*(dust-.61));
+ float wash=sin(vMineral.x*4.2+dust*.54)*.5+.5;
+ float wetBase=stain*vMineral.z*(.72+.28*wash);
+ vec3 salt=mix(vec3(1.),vec3(.61,.54,.46),wetBase);
+ diffuseColor.rgb*=masonryAlbedo*mix(.56,1.075,joint)*salt;
+ masonrySample.g*=1.-.26*wetBase;
 `
 
 function relief(m,low,profile,round){
  m.customProgramCacheKey=()=>(low?'masonry-normal':'masonry-parallax')+(round?'-arc':'')
  m.onBeforeCompile=shader=>{
   shader.uniforms.reliefProfile={value:profile}
-  const varying='varying vec3 vMasonryEye;\n'
+  const varying='varying vec3 vMasonryEye, vMineral;\n'
   shader.vertexShader=(round?'#define ROUND_MASONRY\n':'')+varying+shader.vertexShader.replace('#include <project_vertex>',project)
   shader.fragmentShader=(low?'':'#define MASONRY_PARALLAX\n')+varying+'uniform vec2 reliefProfile;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',surface)
@@ -86,7 +95,7 @@ export function createMasonry(loader=fallback,low=false){
   relief(m,low,new T.Vector2(depth,neutral),round)
   return m
  }
- const brick=material('brick',1.17,1.03,.009,.64)
- const concrete=material('concrete',2.12,1.23,.005,.78)
- return {brick,concrete,roundBrick:()=>material('brick',1.17,1.03,.009,.64,true)}
+ const brick=material('brick',1.17,1.18,.012,.64)
+ const concrete=material('concrete',2.12,1.33,.006,.78)
+ return {brick,concrete,roundBrick:()=>material('brick',1.17,1.18,.012,.64,true)}
 }

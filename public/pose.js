@@ -183,6 +183,40 @@ export function setupPose(body,index,civilian=false){
    update.plant(side,point,foot.held?foot.yaw:heading,weight,pitch)
   }
  }
+ // When a stationary pedestrian turns to face an event, transfer weight
+ // to the other leg before pivoting each shoe. The torso can lead a step.
+ const pivotsAtRest=[0,0]
+ let stepping=-1,phase=0,resting=0,fromYaw
+ function shiftFeet(dt,p,yaw,gait){
+  const still=!p.moving&&gait.speed<.45&&!p.touch&&!p.slide
+  if(!still||p.fresh){
+   stepping=-1;resting=0
+   pivotsAtRest.fill(yaw)
+   return
+  }
+  resting=T.MathUtils.damp(resting,1,16,dt)
+  const delta=a=>Math.atan2(Math.sin(yaw-a),Math.cos(yaw-a))
+  if(stepping===-1){
+   const left=delta(pivotsAtRest[0]),right=delta(pivotsAtRest[1])
+   if(Math.max(Math.abs(left),Math.abs(right))>.265){
+    stepping=Math.abs(left)>Math.abs(right)?0:Math.abs(right)>Math.abs(left)?1:left>0?0:1
+    phase=0;fromYaw=pivotsAtRest[stepping]
+   }
+  }
+  if(stepping>=0){
+   phase=Math.min(1,phase+dt/.16)
+   const intoYaw=fromYaw+delta(fromYaw)
+   pivotsAtRest[stepping]=T.MathUtils.lerp(fromYaw,intoYaw,smooth(phase,0,1))
+   if(phase===1)stepping=-1
+  }
+  lift((1.006-hips.getWorldPosition(root).y)*resting)
+  for(let i=0;i<2;i++){
+   const side=i?-1:1,a=pivotsAtRest[i]
+   const rise=i===stepping?.054*Math.sin(phase*Math.PI):0
+   const point=plants[i].target.set(side*.157,.176+rise,.038*side).applyAxisAngle(up,a).add(body.position)
+   update.plant(side,point,a,resting,.8*rise)
+  }
+ }
  const tilt=new Q()
  let lastFire=0,flash=0,reach=0,hold=0,pace=0,turnRate=0,momentum=0,priorYaw
  let previousStage
@@ -259,6 +293,7 @@ export function setupPose(body,index,civilian=false){
   }
   if(gait&&!p.seat&&!p.down&&!p.board?.t)locomotion(gait,stage,yaw,p.jump||0)
   else for(const foot of plants)foot.held=false
+  if(civilian&&(p.role!=='coach'||p.action==='idle'||p.action==='return')&&gait)shiftFeet(dt,p,yaw,gait)
   display?.(dt,p,elapsed,flash)
   flash=Math.max(0,flash-dt*4.7)
   hold=Math.max(0,hold-dt)
@@ -456,7 +491,7 @@ export function setupPose(body,index,civilian=false){
   const j=side>0?0:1
   gloves[j]=T.MathUtils.lerp(gloves[j],curl,w)
  }
- let seatedBlend=0
+ let seatedBlend=0,ack=0,lookUp=0,greet=0,watch=0
  update.seatedSignal=(dt,active)=>{
   seatedBlend=T.MathUtils.damp(seatedBlend,active?1:0,active?10:8,dt)
   if(seatedBlend<.001)return
@@ -496,6 +531,24 @@ export function setupPose(body,index,civilian=false){
   }
   body.getWorldQuaternion(base);inverse.copy(base).invert()
   eyesTurn=damp(eyesTurn,glance,11,dt)
+  if(civilian){
+   // A glance leads the shoulders. One small nod and a loose palm
+   // acknowledge a passer-by without borrowing the detention pose.
+   watch=damp(watch,a.watching||0,10,dt)
+   lookUp=damp(lookUp,a.interest||0,13,dt)
+   greet=damp(greet,a.greeting||0,14,dt)
+   ack=damp(ack,a.acknowledgement||0,13,dt)
+   additive(chest,up,.29*eyesTurn*watch)
+   additive(spine,roll,.069*watch*eyesTurn)
+   additive(neck,right,-.31*lookUp+.115*greet)
+   if(p.onDuty){
+    palm(1,.315,1.377+.108*greet,.256,greet,.045)
+    palm(-1,-.118,1.415,.182,ack,.36)
+   }else if(p.role==='walker'){
+    const side=index?1:-1
+    palm(side,.29*side,1.105+.14*greet,.28,.72*greet,.095)
+   }
+  }
   aimBlend=damp(aimBlend,p.aim||shot<.23?1:0,16,dt)
   raiseBlend=damp(raiseBlend,arrest?1:0,arrest?10:6,dt)
   signal=damp(signal,detain?1:0,8,dt)

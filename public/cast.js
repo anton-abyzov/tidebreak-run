@@ -112,8 +112,14 @@ function express(actor,p,r,dt,index){
  const officer=p.role==='officer',coach=p.role==='coach'
  const arrest=index>=0&&r.response?.driver===index&&r.response.phase==='arrest'
  const detain=officer&&p.action==='detain'
+ const n=p.notice,ageN=n?t-n.t:10
+ const watching=n?pulse(ageN,0,.19,Math.max(.28,n.until-n.t-.38),n.until-n.t):0
+ const greeting=n&&['pass','approach'].includes(n.kind)&&n.d<5?pulse(ageN,0,.25,.52,1.12):0
+ const acknowledgement=officer&&n&&!['pass','approach'].includes(n.kind)?pulse(ageN,.08,.32,.71,1.21):0
+ const interest=watching*(n?.high||0)
  const driver=r.players[r.response?.driver]
- const point=ev&&age<1.26?ev:officer?(driver?.seat?r.ride:driver):coach||p.action==='idle'?r.players[0]:null
+ const subject=officer?(driver?.seat?r.ride:driver):coach?r.players[0]:null
+ const point=ev&&age<1.26?ev:n||subject
  let glance=0
  if(Number.isFinite(point?.x)&&Number.isFinite(point?.s)){
   const dx=point.x-p.x,ds=point.s-p.s
@@ -123,8 +129,8 @@ function express(actor,p,r,dt,index){
  const focus=p.aim||p.touch&&t-p.touch.t<.48
  if(focus)glance*=.15
  const cargo=p.touch?.kind==='push'&&r.objects?.find(o=>o.kind===p.touch.target&&['cooler','cart'].includes(o.kind))
- actor.pose.encounter(p,dt,t,{shock,stagger,fear,glance,relief,arrest,detain,coach,cargo})
- actor.emote(dt,glance,relief+.47*shock,Math.max(fear,arrest?.74:0,officer?.39:0),
+ actor.pose.encounter(p,dt,t,{shock,stagger,fear,glance,relief,arrest,detain,coach,cargo,watching,greeting,acknowledgement,interest})
+ actor.emote(dt,glance,relief+.47*shock-.72*interest,Math.max(fear,.62*watching,arrest?.74:0,officer?.39:0),
   Math.max(shock,stagger,focus?.66:0,detain?.59:0),shock*.85)
 }
 
@@ -158,14 +164,17 @@ export function setupCast({scene,models,people,low,shade}){
     if(d<(low?22:36)||p.role==='officer'&&d<54)nearby.push({p,d})
    }
    nearby.sort((a,b)=>a.d-b.d)
+   const visible=new Set(nearby.filter(({p})=>p.role==='walker').slice(0,low?2:4).map(({p})=>p.id))
    let walking=0
    for(const {p,d} of nearby){
     const role=p.role,variant=p.id%2
     if(role==='walker'&&++walking>(low?2:4))continue
     let slot=pool.find(o=>!o.used&&o.id===p.id)
-    if(!slot)slot=pool.find(o=>!o.used&&o.role===role&&o.variant===variant)
+    // Reserve each returning actor's existing skeleton even when ranks
+    // change as two walkers pass one another.
+    if(!slot)slot=pool.find(o=>!o.used&&o.role===role&&o.variant===variant&&!visible.has(o.id))
     if(!slot&&role==='walker'&&pool.filter(o=>o.role==='walker').length>=(low?2:4))
-     slot=pool.find(o=>o.role==='walker'&&!o.used)
+     slot=pool.find(o=>o.role==='walker'&&!o.used&&!visible.has(o.id))
     slot??=spawn(role,variant)
     const {actor,shadow}=slot,{body}=actor
     const fresh=slot.id!==p.id||!body.visible||changed
@@ -183,7 +192,7 @@ export function setupCast({scene,models,people,low,shade}){
     const gap=Math.PI-p.a-body.rotation.y
     body.rotation.y+=Math.atan2(Math.sin(gap),Math.cos(gap))*blend
     body.position.y=.014
-    const state={...p,mode:1,energy:100,aim:false}
+    const state={...p,mode:1,energy:100,aim:false,fresh}
     actor.mixer.update(dt);actor.update(dt,state)
     actor.pose(dt,state,r.t,'roam')
     body.position.y+=stepHeight(body.position.x,-body.position.z)

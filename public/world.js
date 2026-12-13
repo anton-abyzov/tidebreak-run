@@ -1,3 +1,5 @@
+import {addCourt} from './court.js'
+import {courtX,readerS} from './bank-link.js'
 import {setupCast} from './cast.js'
 import {setupFixtures} from './fixtures.js'
 import {setupBursts} from './bursts.js'
@@ -42,7 +44,7 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
  function resize(){renderer.setPixelRatio(capture?1:low?(software?.71:1):Math.min(1.5,devicePixelRatio,Math.sqrt(2400000/(innerWidth*innerHeight))));renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
  resize();window.addEventListener('resize',resize)
  const sun=new T.DirectionalLight(0xffcc98,2.7),ambient=new T.HemisphereLight(0xffdede,0x7892b7,1.55)
- sun.castShadow=true;sun.shadow.mapSize.set(capture?3072:1536,capture?3072:1536);sun.shadow.normalBias=.025
+ sun.castShadow=true;sun.shadow.mapSize.set(capture?3072:1536,capture?3072:1536);sun.shadow.normalBias=.018;sun.shadow.bias=-.00008;sun.shadow.radius=1.7
  Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:100})
  scene.add(ambient,sun,sun.target)
  // TextureLoader clones share the source image but retain independent UVs.
@@ -71,7 +73,7 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
  scene.fog=new T.FogExp2(0xe5cbbc,.0036)
  renderer.toneMapping=T.ACESFilmicToneMapping
  renderer.toneMappingExposure=1
- const sunset=new T.Color(0xffb488)
+ const sunset=new T.Color(0xffab73),haze=new T.Color(0xf1c6ae)
  const lightDirection=new T.Vector3(21,24,13),right=new T.Vector3(13,0,-21).normalize()
  const up=new T.Vector3().crossVectors(lightDirection,right).normalize()
  const texel=44/sun.shadow.mapSize.x
@@ -167,7 +169,8 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
   mesh(scene,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true}),x,y,-s).castShadow=false
  }
- const {doors,update:bankUpdate}=addInterior({scene,low,box,mesh,mat,sign,surface,loader:textureLoader})
+ const court=addCourt(scene,low)
+ const {doors,update:bankUpdate,group:lobby}=addInterior({scene,low,box,mesh,mat,sign,surface,loader:textureLoader})
  const forecourt=addApproach(scene,low,textureLoader)
  const atmosphere=coastline(scene,textureLoader,low)
  const district=addDistrict({scene,low,loader:textureLoader,box,mesh,mat,sign,lane})
@@ -324,6 +327,7 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
   el.hidden=v.z>1||v.z< -1
   el.style.left=(v.x*.5+.5)*100+'%';el.style.top=(.5-v.y*.5)*100+'%';el.textContent=text;el.style.color=color
  }
+ let bankPan=0,waterClock=0
  let lastRun,last=performance.now(),stage='',elapsed=0,angle=0
  function frame(now){
   if(!capture)requestAnimationFrame(frame)
@@ -355,12 +359,29 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
   const phase=sail?.58+.42*(c.s-230)/175:drive?.2+.38*(c.s-26)/200:Math.min(.2,elapsed*.01)
   const skyPhase=r.roam?.5-.5*Math.cos(elapsed*.026):phase
   const daylight=.78+.22*Math.abs(skyPhase*2-1)
-  atmosphere(reduceMotion?0:elapsed,skyPhase,stage!=='vault'&&stage!=='entry'&&viewerS<236)
+  // Continue natural motion between snapshots, retaining a calmer sea for
+  // reduced motion and the shared physical wave time while afloat.
+  const rate=reduceMotion?.26:1
+  waterClock=changed?elapsed*rate:waterClock+dt*rate
+  waterClock+=limit(elapsed*rate-waterClock,-dt*.4,dt*.4)
+  atmosphere(waterClock,skyPhase,stage!=='vault'&&stage!=='entry'&&viewerS<246)
   district.userData.wind?.(elapsed)
-  scene.environmentIntensity=(sky?.68:.98)*daylight
-  sun.intensity=3.3*daylight;ambient.intensity=.38*daylight
-  sun.color.set(0xffe6cc).lerp(sunset,skyPhase);ambient.color.set(0xf1f3ff)
+  scene.environmentIntensity=(sky?.71:.98)*daylight
+  const outside=r.roam||ride||stage==='exit'
+  // Lower the key towards evening. Keep the shadow grid and specular
+  // highlight aligned with the same direction as the reflected sky.
+  const altitude=outside?29-15*skyPhase:24
+  lightDirection.y=altitude
+  up.crossVectors(lightDirection,right).normalize()
+  if(mirror)sea.material.uniforms.sunDirection.value.copy(lightDirection).normalize()
+  sun.intensity=(outside?3.72-.64*skyPhase:3.3)*daylight
+  ambient.intensity=(outside?.33:.38)*daylight
+  sun.color.set(0xffefd9).lerp(sunset,skyPhase);ambient.color.set(0xdbeaff)
+  scene.fog.color.set(0xcde1ec).lerp(haze,skyPhase)
+  scene.fog.density=.0031+.0008*skyPhase
   bankUpdate?.(r,elapsed,dt);forecourt(r,dt)
+  court(r,elapsed,viewerS)
+  if(r.roam)lobby.visible=false
   padLights.forEach((light,i)=>{light.intensity=stage==='vault'?(r.players[i].pad?7:3):0})
   district.visible=stage!=='vault'&&stage!=='entry'
   // Keep the whole waterfront together during the handoff to the launch.
@@ -382,7 +403,7 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
    const v=p.vault
    actor.ground.lerp(v3.set(p.x,.014,-p.s),changed||v||actor.vaulting?1:!p.moving?mix:1-Math.exp(-dt*12))
    actor.vaulting=!!v
-   if(r.roam&&!v&&!p.board&&!p.seat&&!clearPoint(r,{x:actor.ground.x,s:-actor.ground.z},p,traffic))actor.ground.copy(v3)
+   if(r.roam&&!v&&!p.ingress&&!p.board&&!p.seat&&!clearPoint(r,{x:actor.ground.x,s:-actor.ground.z},p,traffic))actor.ground.copy(v3)
    const ground=v?T.MathUtils.lerp(stepHeight(v.x,v.s),stepHeight(v.ex,v.es),T.MathUtils.smoothstep(p.jump,.14,.82)):stepHeight(actor.ground.x,-actor.ground.z)
    actor.ground.y=.014+(r.roam?ground:0)
    body.position.copy(actor.ground)
@@ -522,7 +543,9 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
     const dz=surfaceHeight(x,s+.25)-surfaceHeight(x,s-.25)
     o.quaternion.setFromUnitVectors(normalAxis,slopeNormal.set(dx,.5,dz).normalize())
    }else o.rotation.set(-Math.PI/2,0,0)
-   o.material.opacity=.85-(p.jump?.56*(people[i].pose.air||0):0)
+   const lift=p.jump?people[i].pose.air||0:0
+   o.scale.set(1.04+lift*.17,.89+lift*.22,1)
+   o.material.opacity=(low?.79:.68)*(1-lift*.74)
   })
   const center=focusPoint.copy(ride?vehicle.position:people[me].ground)
   if(self.jump&&!reduceMotion)center.y+=(self.vault?.16:.11)*(people[me].pose.air||0)
@@ -535,14 +558,24 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
   const narrow=limit(1/cam.aspect-1,0,1.45)
   const kick=reduceMotion||!ride?0:impact
   const lookAhead=ride&&!sail&&!reduceMotion?limit((c.yaw||0)*speed*.15,-.105,.105):0
-  const aim=ride?angle*(r.roam?1:.62)+lookAhead:0
+  // A southbound runner otherwise backs the lens into the closed doors.
+  // Ease the unattended camera around the shoulder, leaving free orbit alone.
+  const courtApproach=r.roam&&!ride&&!orbit.active&&Math.abs(self.x)>7.8&&Math.abs(self.x)<13.1
+  const targetPan=courtApproach?(self.x<0?-1:1)*Math.PI*(1-T.MathUtils.smoothstep(self.s,25.65,28.6)):0
+  bankPan=changed||reduceMotion?targetPan:smooth(bankPan,targetPan,6,dt)
+  orbit.setRestHeading(bankPan)
+  const aim=ride?angle*(r.roam?1:.62)+lookAhead:bankPan
   const boom=ride?(sail?9.45:7.05)+narrow*2.75+(view===1?3.7:view===2?-1.1:0):4.6+narrow*3.75+(view===1?1.45:view===2?-1.15:0)
   const rise=ride?(sail?3.65:2.64)+(view===1?2.35:view===2?-.65:0):view===1?4:2.34
   const shoulder=view===2?(ride?2.32:.83):0
   const companion=people[1-me].body.position
   const portraitBias=ride||r.roam?0:limit(narrow*.42,0,.48)*limit(1-Math.abs(companion.z-center.z)/9,0,1)
   const framingX=center.x+limit(companion.x-center.x,-5,5)*portraitBias
-  const targetX=framingX-Math.sin(aim)*boom+Math.cos(aim)*shoulder
+  // The Gallery has a palm just behind the fence. Ease the default
+  // shoulder past the trunk before the supporting hand reaches the rail.
+  const reveal=courtApproach&&self.x<0?T.MathUtils.smoothstep(Math.abs(bankPan),2.42,3.13)*T.MathUtils.smoothstep(self.s,21,24):0
+  const dolly=self.x< -10.25?-12.63:-8.62
+  const targetX=T.MathUtils.lerp(framingX-Math.sin(aim)*boom+Math.cos(aim)*shoulder,dolly,reveal)
   const targetZ=center.z+Math.cos(aim)*boom+Math.sin(aim)*shoulder
   const damping=(jump&&!justSeated&&!boardingLast&&!launching)||orbit.active?1:1-Math.exp(-dt*(seatBlend>0?7:ride?12:19))
   cam.position.lerp(v3.set(targetX,center.y+rise+kick*Math.sin(elapsed*51)*.095,targetZ),damping)
@@ -605,6 +638,11 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
     label(2+i,new T.Vector3(x,1.65,7),dist<=2?(r.entry.release?'RELEASE ':'HOLD ')+(document.body.classList.contains('controller')?'△':matchMedia('(pointer:coarse)').matches?'UNLOCK':'E'):(i?'ATRIUM':'GALLERY')+' · '+Math.ceil(dist)+' m',i?'#68ffeb':'#ff937c')
    }
    if(r.roam&&r.challenge?.phase!=='active'){
+    if(self.s<59&&!r.entry?.open)for(const [i,x] of [-courtX,courtX].entries()){
+     const distance=Math.hypot(x-self.x,readerS-self.s)
+     if(self.s>=25||Math.sign(self.x)===Math.sign(x))
+      label(2+i,new T.Vector3(x,self.s>25?3.68:2.29,-readerS),(i?'ATRIUM':'GALLERY')+' · '+Math.ceil(distance)+' m',i?'#68ffeb':'#ff937c')
+    }
     const coach=r.citizens?.find(p=>p.role==='coach')
     const f=[...(r.objects||[]),coach]
     for(const [n,o] of f.entries())if(o&&Math.hypot(o.x-self.x,o.s-self.s)<11){
@@ -620,9 +658,13 @@ export async function init(read,me,{capture=false,quality='auto'}={}){
   }else if(sail&&!document.getElementById("flash").textContent){
    const [s,x]=gates[r.gate];label(4,new T.Vector3(x,4,-s),Math.max(0,Math.ceil(s-c.s))+' m','#ffeb72')
   }
+  const passage=r.roam&&r.entry?.open?T.MathUtils.smoothstep(r.entry.open,.61,.95):
+   r.fromStreet&&stage==='vault'?1-T.MathUtils.smoothstep(r.t,0,.46):0
+  renderer.domElement.style.opacity=passage>0?String(1-passage):''
   renderer.render(scene,cam)
   renderer.domElement.style.visibility='visible'
  }
  if(!capture)requestAnimationFrame(frame)
- return {frame,renderer,scene,cam,cycle,get heading(){return orbit.heading},setSeat:i=>{me=i}}
+ return {frame,renderer,scene,cam,cycle,get heading(){return orbit.active?orbit.heading:this.courtFacing?Math.PI:0},
+  get courtFacing(){const r=read();return !!(r?.roam&&!orbit.active&&!r.players[me]?.seat&&r.players[me]?.s<25.59)},setSeat:i=>{me=i}}
 }

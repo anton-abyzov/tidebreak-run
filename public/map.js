@@ -47,7 +47,7 @@ function chart(){
  <g class="landLabels"><text x="21" y="468">Tide Bank</text><text x="18" y="360">Ocean Drive</text><text x="18" y="255">Marina</text></g>
  <g fill="#122d38" stroke="#fff1d8" stroke-width="2"><rect x="175" y="453" width="18" height="19" rx="3"/><path d="M173.5 222.5V232H194.5V222.5" fill="none" stroke-width="3.6"/></g>
  <g id="relayMarks" style="display:none">${marks.map((station,i)=>'<g transform="translate('+xy(lane(station),station)+')"><circle r="6" id="mark'+i+'" fill="#ffdb89"/><text x="21" y="4">'+names[i]+'</text></g>').join('')}</g>
- <g id="streetPlaces" style="display:none"><g id="coachPin"><circle fill="#ffdc6f" r="3"/><text text-anchor="end" x="-12" y="4">Sparring</text></g><g id="kioskPin"><circle fill="#93ffe7" r="3"/><text x="13" y="4">Kiosk</text></g></g>
+ <g id="streetPlaces" style="display:none"><g fill="#092b36" stroke-width="2.4"><circle cx="173.35" cy="440.12" r="4" stroke="#ff9479"/><circle cx="194.65" cy="440.12" r="4" stroke="#68ffeb"/></g><text x="161" y="445" text-anchor="end">Gallery</text><text x="207" y="445">Atrium</text><g id="coachPin"><circle fill="#ffdc6f" r="3"/><text text-anchor="end" x="-12" y="4">Sparring</text></g><g id="kioskPin"><circle fill="#93ffe7" r="3"/><text x="13" y="4">Kiosk</text></g></g>
  <circle id="mapPatrol" style="display:none" r="5" fill="#2d56c8" stroke="#ff776d" stroke-width="3"/>
  <circle id="mapTarget" r="11" fill="none" stroke="#ffd96d" stroke-width="3"/>
  <circle id="mapPartner" r="5" fill="#ffd56b" stroke="#0f2a38" stroke-width="2"/>
@@ -138,7 +138,7 @@ export function installMap(read,seat,reset){
   $('plazaWay').setAttribute('d','M'+(150+p.x*15)+' '+(10+(-p.s-5)*8)+' L'+(150+x*15)+' 26')
   text('mapTitle',r.roam?'Free roam':entry?'Choose a door':routeName[choice]+' route')
   text('mapGoal',entry?(choice==='gallery'?'West ring · Hold '+action+' once.':'East ring · Hold '+action+', release, then hold again.')+' Either player can unlock the door.':r.roam?r.ride.water?'Marina recovery · Free tow back to Ocean Drive':position.x>lane(position.s)+13.025?'Beach park · Face the low rail and tap '+(pad?'Cross':'J')+' to return.':position.s>202?r.breach?'Marina · Gate open. Walk out along either dock.':'Marina · Amber centre gives way at 45 km/h. Solid ends.':ride?'Follow Ocean Drive. Brake to a stop to exit.':'Gold ring · Coupe. Vault the low ocean rail with '+(pad?'Cross.':'J.'):$('task').textContent)
-  text('mapProgress',r.roam?'Waterfront  /  '+Math.round(position.s-24)+' m from the bank':(entry?'Plaza':r.stage==='vault'?'Bank':r.stage==='exit'?'Getaway':ride?'Waterfront':'Finish')+'   /   '+r.gate+' of 4 gates')
+  text('mapProgress',r.roam?'Waterfront  /  '+Math.max(0,Math.round(position.s-24))+' m from the bank':(entry?'Plaza':r.stage==='vault'?'Bank':r.stage==='exit'?'Getaway':ride?'Waterfront':'Finish')+'   /   '+r.gate+' of 4 gates')
   text('mapKeys',touch?'Tap a door, then Resume':pad?'D-pad ← → select · Cross resume':'← → select · Enter or M resume')
   $('mapKeys').hidden=!entry
   if(active){
@@ -149,7 +149,11 @@ export function installMap(read,seat,reset){
   }else if(r.roam&&ride&&!r.ride.water&&position.s<=202)text('mapGoal','Stop with everyone aboard. '+(pad?'R1':touch?'Tap Last Light':'Press 2')+' starts a 45-second film delivery. Up to 1,200 CR each.')
 
   if(r.roam&&!active&&!ride&&coach&&!r.ride.water&&Math.abs(position.s-coach.s)<9&&position.x<lane(position.s)+9)text('mapGoal','Spar with the coach on the west sidewalk. Swing the kiosk door on the east. '+(pad?'Circle':'X')+' within reach.')
-  $('routeProgress').value=r.roam?(position.s-24)/202:entry?.1*(e.progress||0):r.stage==='vault'?.1+r.sync*.12:r.stage==='exit'?.23:r.stage==='drive'?.28+.32*(position.s-26)/200:.6+.1*r.gate
+  if(r.roam&&!active&&!ride&&position.s<80&&position.x<=lane(position.s)+13.025){
+   text('mapTitle','Tide Bank · 16,000 CR each')
+   text('mapGoal',position.s<25.59?'Meet at the lit door. Hold '+action+(position.x<0?' once.':', release, then hold again.'):'South on either sidewalk · '+(pad?'Cross':touch?'Jump':'J')+' over the low fence. West Gallery or east Atrium.')
+  }
+  $('routeProgress').value=r.roam?Math.max(0,(position.s-24)/202):entry?.1*(e.progress||0):r.stage==='vault'?.1+r.sync*.12:r.stage==='exit'?.23:r.stage==='drive'?.28+.32*(position.s-26)/200:.6+.1*r.gate
  }
  return {update,close:()=>{if(panel.open)close()}}
 }

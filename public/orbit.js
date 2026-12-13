@@ -3,13 +3,13 @@ import {parkSolids} from './terrain.js'
 import {fixtures,outerRail,surfaceHeight} from './curbs.js'
 const clamp=MathUtils.clamp
 export function orbitControls(canvas,read,seat){
- let active=false,yaw=0,pitch=.16,distance=4,ride=false,head=0,rear=false
+ let rest=0,active=false,yaw=0,pitch=.16,distance=4,ride=false,head=0,rear=false
  const fingers=new Map(),held=new Set()
  function reset(){active=false;rear=false;fingers.clear();held.clear();head=0}
  function begin(){
   rear=false
   if(active)return
-  active=true;distance=ride?8:4;pitch=ride?.23:.16;yaw=ride?-read().ride.a:0
+  active=true;distance=ride?8:4;pitch=ride?.23:.16;yaw=ride?-read().ride.a:-rest
  }
  function turn(x,y){
   begin();yaw-=x;pitch=clamp(pitch+y,-.48,1.25)
@@ -82,7 +82,7 @@ export function orbitControls(canvas,read,seat){
   aim.copy(target);cam.lookAt(aim);cam.fov=ride?56:59-close*19
   return close>.4
  }
- return {reset,apply,get heading(){return active?-yaw:0},get active(){return active||rear},get head(){return head}}
+ return {reset,apply,setRestHeading(angle){rest=angle},get heading(){return active?-yaw:0},get active(){return active||rear},get head(){return head}}
 }
 
 // Sweep the boom in physical space. Cars use oriented bounds so the camera
@@ -153,6 +153,7 @@ export function safeBoom(cam,focus,cars,lane,aim=focus,breached=false){
   // Above the rail the boom can follow a vault in either direction.
   // Only the inland side ends in a continuous building wall.
   const east=x-lane(s)
+  if(s<25.14&&Math.abs(x)>8.14&&Math.abs(x)<13.16)return s<16.53||y<1.57&&Math.abs(s-25)<.26||y<.58||y<1.68&&Math.abs(Math.abs(x)-10.65)>2.07
   if(east< -outerRail+.13||y<surfaceHeight(x,s)+.14)return true
   if(Math.abs(east-outerRail-.125)<.31&&y<1.58)return true
   if(lateral>8.12&&(s<25.14||s>224.86)&&y<1.56)return true

@@ -18,7 +18,7 @@ function emit(r,kind,from,to,owner){
 // round while a crew member is on the opposite side of the rail.
 export function onBeach(p){return p.x>lane(p.s)+13.025}
 export function canStartCircuit(r,p){
- return !r.response&&p.s<222&&!r.players.some(q=>q&&!q.ai&&(q.seat||q.down||q.board||q.vault||onBeach(q)))
+ return !r.response&&p.s<222&&!r.players.some(q=>q&&!q.ai&&(q.s<25.59||q.seat||q.down||q.board||q.vault||onBeach(q)))
 }
 function start(r,p){
  if(!canStartCircuit(r,p))return
@@ -105,7 +105,7 @@ export function updateCircuit(r,keys,pressed,cars,dt){
   if(live(r))end(r,'stopped')
   else if(!r.challenge||t-r.challenge.done>.65)start(r,ps[initiator])
  }
- if(live(r)&&ps.some(p=>p.seat||p.board||!p.ai&&onBeach(p)))end(r,'stopped')
+ if(live(r)&&ps.some(p=>p.seat||p.board||!p.ai&&(onBeach(p)||p.s<25.59)))end(r,'stopped')
  const j=r.challenge,humans=ps.filter(p=>!p.ai)
  if(live(r))for(const d of j.drones)if(d.hp){
   d.x=d.home+.73*Math.sin((t-j.start)*.93+2*d.id)
@@ -135,7 +135,7 @@ export function updateCircuit(r,keys,pressed,cars,dt){
    if(!p.charge)p.energy=100
   }
   p.cd=Math.max(0,p.cd-dt)
-  if(ready(p,t))gear(r,p,i,keys(i),pressed(i)||new Set(),cars)
+  if(p.s>=25.59&&ready(p,t))gear(r,p,i,keys(i),pressed(i)||new Set(),cars)
   else{p.aim=false;p.lock=null;p.throwing=null}
  }
  for(const e of r.bursts.slice())if(!e.resolved){

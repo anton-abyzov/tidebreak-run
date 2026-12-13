@@ -55,7 +55,21 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  const lime=scanned('white_plaster_rough_01',1.55,.78)
  lime.color.setRGB(1.84,1.82,1.87)
  masonry.color.setRGB(1.25,1.19,1.14)
- const bark=finish('palm_tree_bark',1,5,.7)
+ const bark=finish('palm_tree_bark',1,5,1.03)
+ // Root stain, growth scars and a waxy green crownshaft on the existing
+ // bark scan. Filter the narrow ridges as they recede down the street.
+ bark.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   float bole=vMapUv.y*.2;
+   float scar=bole*37.+.09*sin(12.566*vMapUv.x+bole*54.)+.15*diffuseColor.g;
+   float detail=1.-smoothstep(.17,.64,fwidth(scar));
+   float rim=smoothstep(.68,.89,fract(scar))-smoothstep(.89,1.,fract(scar));
+   diffuseColor.rgb*=mix(vec3(.45,.34,.22),vec3(1.18,1.11,1.),smoothstep(.0,.125,bole));
+   diffuseColor.rgb*=1.+detail*(.41*rim-.32*(1.-smoothstep(.01,.16,fract(scar))));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.29,.058)+diffuseColor.rgb*.43,smoothstep(.86,.98,bole));
+  `)
+ }
  const metal=new T.MeshStandardMaterial({roughness:.48,metalness:.25})
  const matte=new T.MeshStandardMaterial({roughness:.73}),lit=new T.MeshBasicMaterial()
  // Layered glass with reflected sunset, inset curtains, ceiling lights and blinds.
@@ -87,17 +101,44 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
    emissive:night?0xffdba0:0x7893b6,emissiveIntensity:night?1.12:.38})
  }
  const glass=panes(false),interior=panes(true)
+ const reflection=new T.MeshStandardMaterial({metalness:.43,roughness:.135,envMapIntensity:1.25,
+  transparent:true,opacity:.39,depthWrite:false})
  // Reflected palms move across the glass as the player walks. Reuse the
  // street reflection atlas already resident for the coupe and wet pavement.
  const coast=loader.load('/art/finishes/coast.jpg')
  coast.colorSpace=T.SRGBColorSpace
  coast.anisotropy=low?2:4
- for(const m of [glass,interior]){
+ for(const m of [glass,interior,reflection]){
+  m.customProgramCacheKey=()=>m===reflection?'arcade-shop':'arcade-upper'
   m.onBeforeCompile=shader=>{
    shader.uniforms.arcadeView={value:coast}
+   // Shift the projected room behind the glass. The sash, outside
+   // reflections and blind stay fixed to the physical window frame.
+   if(m!==reflection){
+    shader.vertexShader='varying vec3 roomRay;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+     #include <project_vertex>
+     roomRay=vec3(0.);
+     #ifdef USE_INSTANCING
+      vec3 incident=normalize((instanceMatrix*vec4(transformed,1.)).xyz-cameraPosition);
+      vec2 roomSlope=vec2(dot(incident,normalize(instanceMatrix[0].xyz)),dot(incident,normalize(instanceMatrix[1].xyz)));
+      roomRay.xy=roomSlope*vec2(.19,.23);
+      roomRay.z=fract(dot(instanceMatrix[3].xyz,vec3(.39,.73,.57)));
+     #endif
+    `)
+    shader.fragmentShader='varying vec3 roomRay;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     vec2 roomUV=clamp(vMapUv+roomRay.xy,.005,.995);
+     vec3 roomColor=texture2D(map,roomUV).rgb;
+     vec2 recess=min(vMapUv,1.-vMapUv);
+     float reveal=smoothstep(.0,.093,min(recess.x,recess.y));
+     float blind=smoothstep(.59+.4*roomRay.z,.602+.4*roomRay.z,vMapUv.y);
+     float slats=cos(145.*vMapUv.y)*(1.-smoothstep(.008,.032,fwidth(vMapUv.y)));
+     roomColor=mix(roomColor,vec3(.37,.31,.22)*(.8+.2*slats),blind*.72);
+     roomColor*=.48+.52*reveal;
+     diffuseColor.rgb*=roomColor;
+    `).replace('#include <emissivemap_fragment>','totalEmissiveRadiance*=roomColor;')
+   }
    shader.fragmentShader='uniform sampler2D arcadeView;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-    vec3 eyeRay=transformDirectionByInverseViewMatrix(normalize(vViewPosition),viewMatrix);
-    vec3 facade=cameraPosition-eyeRay*length(vViewPosition);
+    vec3 facade=cameraPosition-vViewPosition*mat3(viewMatrix);
     vec3 mirrorRay=transformDirectionByInverseViewMatrix(reflect(-normalize(vViewPosition),normal),viewMatrix);
     float travel=26./max(.36,abs(mirrorRay.x));
     vec2 hit=vec2(-facade.z-mirrorRay.z*travel,facade.y+mirrorRay.y*travel);
@@ -105,7 +146,10 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
     float mask=smoothstep(-.4,.5,hit.y)*(1.-smoothstep(12.,19.,hit.y));
     vec2 addr=vec2(clamp((hit.x-24.)/202.,0.,1.),clamp(hit.y/48.,.003,.496));
     vec3 trees=texture2D(arcadeView,addr).rgb;
-    outgoingLight=mix(outgoingLight,trees,(.15+.36*fresnel*fresnel)*mask);
+    outgoingLight=mix(outgoingLight,trees,(.27+.42*fresnel*fresnel)*mask);
+    #ifndef OPAQUE
+     diffuseColor.a+=.37*fresnel*fresnel+.13*mask;
+    #endif
     #include <opaque_fragment>
    `)
   }
@@ -115,8 +159,6 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  const shopMap=loader.load('/art/shop.webp')
  shopMap.colorSpace=T.SRGBColorSpace;shopMap.anisotropy=low?3:8
  const shop=new T.MeshBasicMaterial({map:shopMap})
- const reflection=new T.MeshStandardMaterial({metalness:.73,roughness:.095,
-  transparent:true,opacity:.34,depthWrite:false,envMapIntensity:2.6})
  const smoked=new T.MeshStandardMaterial({metalness:.69,roughness:.17,envMapIntensity:1.85})
  const brassTrim=new T.MeshStandardMaterial({metalness:.66,roughness:.29})
  const face=Symbol("street-facing panel")
@@ -421,6 +463,14 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
    local(-.12,.78,z,.74,.72,thick?.65:.47,cream,concrete)
    local(-.12,1.17,z,.77,.072,thick?.69:.5,brass,brassTrim)
    local(-.12,3.53,z,.84,.25,.69,cream,trim)
+   // Recessed brass-edged ceramic insets and a foot shadow at the arcade.
+   local(-.435,2.26,z,.042,2.02,.208,brass,brassTrim)
+   local(-.46,2.26,z,.026,1.91,.148,warehouse?ink:accent)
+   local(-.13,.473,z,.81,.095,thick?.7:.54,0x493d33,concrete)
+   if(thick){
+    local(-.558,2.59,z,.21,.77,.218,ink,metal)
+    local(-.597,2.59,z,.17,.571,.228,warm,lit)
+   }
   }
   const lobby=Math.floor(bays/2)
   for(let j=0;j<bays;j++){
@@ -447,6 +497,13 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
      local(-.255,1.59,z+d*.147,.026,.72,.026,0xffcd8f,brassTrim,tube)
     }
    }else{
+    // A staggered display against the photographic interior casts real
+    // shadows behind the glazing instead of painting the sill onto it.
+    for(let n=0;n<3;n++){
+     const offset=z-.91+n*.4,h=.28+.105*((j+n+style)%4)
+     local(.45,1.44+h*.5,offset,.285,h,.33,n===1?cream:accent)
+     local(.447,1.44+h,offset,.319,.042,.358,brass,brassTrim)
+    }
     local(.52,.93,z,.59,.87,2.58,0x633b2d)
     local(.52,1.4,z,.71,.08,2.7,0xffddb4)
     local(.56,1.57,z+.7,.18,.3,.18,accent,matte,tube)
@@ -518,6 +575,14 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
     local(-.273,y,z,1,1.83,2.52,tint,light?interior:glass,face)
     local(-.3,y,z,.077,1.86,.068,ink,metal)
     local(-.31,y+.48,z,.08,.068,2.52,ink,metal)
+    // Alternating cast fins and painted recessed panels below the sash.
+    if((j+style)%2===0&&!corner){
+     for(const side of [-1,1])local(-.443,y,z+side*1.292,.43,1.94,.123,cream,trim)
+     if(f>0){
+      local(-.26,y-1.42,z,.118,.422,2.49,warehouse?0x473933:accent)
+      for(const offset of [-.11,.11])local(-.343,y-1.42+offset,z,.087,.067,2.35,warehouse?brass:cream,metal)
+     }
+    }
    }
    for(let j=0;j<3;j++){
     const x=3.55+j*3.15,z=-width/2
@@ -683,11 +748,15 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  // skirt of older leaves. Each strip folds and twists along its midrib.
  const coconut=loader.load('/art/district/coconut.png')
  coconut.colorSpace=T.SRGBColorSpace;coconut.anisotropy=low?2:4
- const bladesMaterial=new T.MeshLambertMaterial({map:coconut,alphaTest:.36,side:T.DoubleSide,vertexColors:true})
- const depthLeaves=new T.MeshDepthMaterial({map:coconut,alphaTest:.36,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
- const palmTime={value:0}
+ const bladesMaterial=new T.MeshLambertMaterial({map:coconut,alphaTest:.305,side:T.DoubleSide,vertexColors:true})
+ const depthLeaves=new T.MeshDepthMaterial({map:coconut,alphaTest:.305,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
+ const palmTime={value:0},harborTime={value:0}
  const still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
- district.userData.wind=t=>{palmTime.value=still||!Number.isFinite(t)?0:t}
+ district.userData.wind=t=>{
+  const seconds=Number.isFinite(t)?t:0
+  palmTime.value=still?0:seconds
+  harborTime.value=seconds*(still?.25:1)
+ }
  // Identical vertex displacement in the colour and directional shadow passes.
  // The first column of texels stays attached to the crown. Only the loose
  // ends respond fully to a gust, with small phase lags along the midrib.
@@ -699,42 +768,52 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
     vec2 anchor=instanceMatrix[3].xz;
     float offset=dot(anchor,vec2(.31,.19));
     float u=uv.x;
-    float gust=sin(palmTime*1.21+offset-u*.78);
+    float gust=sin(palmTime*1.53+offset-u*1.37);
+    float edge=uv.y*2.-1.;
+    float flutter=sin(palmTime*4.37+flex.x*2.5+offset-6.2*u+edge*.72);
     float ripple=sin(palmTime*2.37+offset+flex.x-u*1.86);
-    float weight=u*u*flex.y;
+    float weight=u*(.33+.67*u)*flex.y;
     vec2 breeze=vec2(.87,-.46);
     vec2 localWind=vec2(dot(instanceMatrix[0].xz,breeze),dot(instanceMatrix[2].xz,breeze));
-    transformed.xz+=weight*(.115*gust+.038*ripple)*localWind;
-    transformed.y+=weight*(.058*ripple+.033*gust);
+    transformed.xz+=weight*(.232*gust+.078*ripple)*localWind;
+    transformed.xz+=vec2(-localWind.y,localWind.x)*edge*flutter*u*.052;
+    transformed.y+=weight*(.103*ripple+.078*gust)+edge*u*(.098*flutter+.075*ripple);
    #endif
   `)
  }
  bladesMaterial.onBeforeCompile=shader=>{
   bendFrond(shader)
   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-   'totalEmissiveRadiance += diffuseColor.rgb * vec3(.27,.31,.16);')
+   `float sunward=gl_FrontFacing?.28:.49;
+    totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.27,1.33,.71)*sunward;`)
  }
  depthLeaves.onBeforeCompile=bendFrond
  function palmCrown(far){
-  const count=far?(low?9:11):(low?16:21),steps=far?(low?2:3):(low?4:6)
+  const count=far?(low?9:11):(low?19:25)
   const xyz=[],uv=[],rgb=[],flex=[],idx=[]
   for(let j=0;j<count;j++){
    const tier=j/(count-1),angle=2.39996*j+.19*Math.sin(j*37)
    const dx=Math.cos(angle),dz=Math.sin(angle),r=.5+.5*Math.sin(j*71.63)
-   const reach=(1.24+2.19*Math.sin(.14+tier*2.63))*(.89+.22*r)
-   const arch=2.49-1.59*tier+.27*r,fall=.23+3.19*tier*tier
-   const width=.42+.24*Math.sin(.1+Math.PI*tier)+.085*r
+   // Spend longitudinal segments on broad, arching leaves. The upright
+   // spear cluster and short, bronze skirt have less curvature.
+   const spear=tier<.16,skirt=tier>.85
+   const steps=far?(low?2:3):spear||skirt?(low?3:4):(low?4:6)
+   const reach=(.83+2.84*Math.sin(.12+tier*2.63))*(.83+.32*r)
+   const arch=2.59-1.48*tier+.39*r,fall=.21+3.34*tier*tier
+   const width=(.42+.25*Math.sin(.1+Math.PI*tier)+.095*r)*(spear?.69:1)
    const twist=.39*Math.sin(j*23.12)
    for(let i=0;i<=steps;i++){
-    const t=i/steps,bend=.34*t*t*Math.cos(7*j)
+    const t=i/steps,bend=.49*t*t*Math.cos(7*j)
     const height=arch*Math.sin(t*1.9)-fall*t*t-.21*tier
     for(const k of [-1,0,1]){
-     const side=k*width*(.58+.42*Math.sin(.13+2.7*t)),lateral=bend+side
-     const fold=Math.abs(side)*(.32+.32*t)+twist*side*t
-     xyz.push(dx*reach*t-dz*lateral,height-fold,dz*reach*t+dx*lateral)
+     const side=k*width*(.22+.86*Math.sin(.04+2.71*t)),lateral=bend+side
+     const fringe=Math.abs(side)*(.11*Math.sin(12*t+3*j+k)+.07*Math.cos(i*21+j))
+     const sweep=reach*t+Math.abs(side)*.17*t
+     const fold=Math.abs(side)*(.38+.43*t)+twist*side*t+fringe
+     xyz.push(dx*sweep-dz*lateral,height-fold,dz*sweep+dx*lateral)
      uv.push(t,.5+k*.5)
-     const sun=(.64+.63*Math.sqrt(t))*(1.21+.29*r)
-     rgb.push(sun*(.93+.44*tier*tier),sun*(1.15-.22*tier),sun*(1.04-.43*tier))
+     const sun=(.49+.85*Math.sqrt(t))*(1.22+.42*r)*(k===0?1.14:.95)
+     rgb.push(sun*(.91+.63*tier*tier),sun*(1.29-.29*tier),sun*(1.07-.41*tier))
      flex.push(angle+j*.32,.73+.35*r+k*.09)
      const n=xyz.length/3-1
      if(i&&k>-1)idx.push(n-4,n-1,n,n-4,n,n-3)
@@ -746,7 +825,7 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
    g.setAttribute(key,new T.Float32BufferAttribute(data,n))
   }
   g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere()
-  g.boundingSphere.radius+=.32
+  g.boundingSphere.radius+=.66
   return g
  }
  // A flared foot, bowed stem and swollen crownshaft. Offset the rings, not
@@ -759,8 +838,9 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
   const {position,uv}=g.attributes
   for(let i=0;i<position.count;i++){
    const [t,r]=rings[rings.length-1-Math.floor(i/(sides+1))]
-   const bow=Math.sin(Math.PI*t)
-   position.setXYZ(i,position.getX(i)*r+.46*bow,7*(t-.5),position.getZ(i)*r+.16*bow*Math.sin(t*4.8))
+   const bow=Math.sin(Math.PI*t),az=uv.getX(i)*Math.PI*2
+   const ridge=r*(1+(.028+.083*(1-t)**14)*Math.cos(4*az+9*t))
+   position.setXYZ(i,position.getX(i)*ridge+.46*bow,7*(t-.5),position.getZ(i)*ridge+.16*bow*Math.sin(t*4.8))
    uv.setY(i,t)
   }
   g.computeVertexNormals()
@@ -774,7 +854,11 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  letterGeometry.setAttribute('signCell',new T.InstancedBufferAttribute(new Float32Array(letterOffsets),2))
  const trunk=new T.CylinderGeometry(.136,.245,1,9)
  function palm(x,s,y,h,park=false){
-  const a=random()*6.28,lean=(random()-.5)*.19,scale=.86+random()*.36
+  const angle=random()*6.28,bend=(random()-.5)*.19,scale=.86+random()*.36
+  // Grow the two entrance palms toward the road, leaving the lettering
+  // visible down each walk without shifting their planted footprints.
+  const entrance=!park&&s<35
+  const a=entrance?(x>0?Math.PI:-.32):angle,lean=entrance?(x>0?.019:.094):bend
   const broad=park&&Math.sin(s*1.3)>.16,far=s>=226
   let tipX=x+h*lean,tipY=y+h,tipS=s
   if(broad){
@@ -784,7 +868,7 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
   }else{
    const tilt=park?lean*.45-.097:lean*1.51,reach=h*Math.sin(tilt),rise=h*Math.cos(tilt)
    tipX=x+Math.cos(a)*reach;tipY=y+rise;tipS=s-Math.sin(a)*reach
-   const thickness=.86+.24*scale+.09*Math.sin(s)
+   const thickness=entrance?(low?.9:.85):.86+.24*scale+.09*Math.sin(s)
    instance(far?pierStem:stem,bark,0xe2c3a4,(x+tipX)/2,y+rise/2,(s+tipS)/2,thickness,h/7,thickness,a,0,-tilt)
    const spread=scale*(1+.12*Math.sin(12*a)),lift=scale*(.93+.21*Math.cos(s))
    instance(far?pierLeaves:leaves,bladesMaterial,Math.sin(a)>.4?0xffedc5:0xffffff,
@@ -981,6 +1065,30 @@ export function addDistrict({scene,low,lane,loader=new T.TextureLoader()}){
  // Wet sand extends below the animated run-up and is exposed at low tide.
  band(4,sand,7.4)
  const ocean=new T.MeshStandardMaterial({color:0x297d92,roughness:.29,metalness:.14})
+ // The distant inlet and horizon share the same two advected normal
+ // samples as the Atlantic. Keep the stock environment lighting and fog.
+ const shore=scene.getObjectByName('Atlantic • shore break')
+ const ripples=shore?.material?.uniforms?.ripples?.value??loader.load('/art/water-normal.jpg')
+ ripples.wrapS=ripples.wrapT=T.RepeatWrapping
+ ocean.customProgramCacheKey=()=>'district-harbor-swell'
+ ocean.onBeforeCompile=shader=>{
+  shader.uniforms.harborTime=harborTime
+  shader.uniforms.harborRipples={value:ripples}
+  shader.fragmentShader='uniform float harborTime; uniform sampler2D harborRipples;\n'+shader.fragmentShader
+   .replace('#include <normal_fragment_maps>',`
+    vec3 harborPoint=cameraPosition-vViewPosition*mat3(viewMatrix);
+    vec2 harborUv=harborPoint.xz;
+    vec2 lapping=texture2D(harborRipples,harborUv*vec2(.078,.137)+harborTime*vec2(.068,.014)).rg-.5;
+    vec2 crossing=texture2D(harborRipples,harborUv.yx*vec2(.18,.23)+harborTime*vec2(-.043,.099)).rg-.5;
+    vec2 chop=lapping+.73*crossing;
+    float swell=sin(dot(harborUv,vec2(.36,.59))+harborTime*1.36+chop.x);
+    float rangeFade=1.-smoothstep(65.,330.,length(vViewPosition));
+    vec2 gradient=(chop*vec2(.53,.57)+swell*vec2(.037,.054))*rangeFade;
+    normal=transformDirection(vec3(gradient.x,1.,gradient.y),viewMatrix);
+    diffuseColor.rgb=mix(vec3(.006,.101,.193),vec3(.032,.37,.36),
+     (.55+.15*swell+.36*chop.x)*rangeFade);
+   `)
+ }
  // At long range use a single opaque water plane under the slip instead
  // of rendering a second reflected scene from the far end of the street.
  const inlet=new T.Mesh(new T.PlaneGeometry(94,245),ocean)
